@@ -56,7 +56,10 @@ pub fn delegate_of(state: &GroupState, member: &Vk) -> Option<Vk> {
 }
 
 pub fn direct_vote(state: &GroupState, member: &Vk, proposal: &ProposalId) -> Option<Choice> {
-    state.votes.get(&(*member, *proposal)).and_then(|v| v.choice)
+    state
+        .votes
+        .get(&(*member, *proposal))
+        .and_then(|v| v.choice)
 }
 
 pub fn resolve_member(state: &GroupState, proposal: &ProposalId, member: &Vk) -> Resolution {
@@ -65,14 +68,25 @@ pub fn resolve_member(state: &GroupState, proposal: &ProposalId, member: &Vk) ->
     let mut cur = *member;
     loop {
         if let Some(choice) = direct_vote(state, &cur, proposal) {
-            return Resolution { outcome: Outcome::Counted { choice, voter: cur }, path };
+            return Resolution {
+                outcome: Outcome::Counted { choice, voter: cur },
+                path,
+            };
         }
         match delegate_of(state, &cur) {
-            None => return Resolution { outcome: Outcome::NoVote, path },
+            None => {
+                return Resolution {
+                    outcome: Outcome::NoVote,
+                    path,
+                }
+            }
             Some(next) => {
                 if !seen.insert(next) {
                     path.push(next);
-                    return Resolution { outcome: Outcome::Cycle, path };
+                    return Resolution {
+                        outcome: Outcome::Cycle,
+                        path,
+                    };
                 }
                 path.push(next);
                 cur = next;

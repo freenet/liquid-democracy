@@ -1,3 +1,8 @@
+#![allow(
+    clippy::type_complexity,
+    clippy::needless_range_loop,
+    clippy::inconsistent_digit_grouping
+)]
 //! Merge laws and convergence, on exact bytes. `update` is the real
 //! `update_state` logic; `GroupState::summary` / `delta_for` are the real
 //! `summarize_state` / `get_state_delta`.
@@ -41,7 +46,10 @@ impl Pool {
         let owner = g.owner_sk().clone();
         let params = g.params;
 
-        let metas = ["alpha", "beta"].iter().map(|n| SignedMeta::create(&params, &owner, n)).collect();
+        let metas = ["alpha", "beta"]
+            .iter()
+            .map(|n| SignedMeta::create(&params, &owner, n))
+            .collect();
         let certs = names
             .iter()
             .enumerate()
@@ -55,10 +63,20 @@ impl Pool {
         let heavy = rng.gen_range(0..n);
         let mut proposals = Vec::new();
         for (i, nm) in names.iter().enumerate() {
-            let count = if i == heavy { rng.gen_range(33..=38) } else { rng.gen_range(1..=3) };
+            let count = if i == heavy {
+                rng.gen_range(33..=38)
+            } else {
+                rng.gen_range(1..=3)
+            };
             for j in 0..count {
                 let created = rng.gen_range(0..40u64); // plenty of ties on `created`
-                proposals.push(Proposal::create(&params, g.sk(nm), created, &format!("t{i}-{j}"), "b"));
+                proposals.push(Proposal::create(
+                    &params,
+                    g.sk(nm),
+                    created,
+                    &format!("t{i}-{j}"),
+                    "b",
+                ));
             }
         }
 
@@ -97,7 +115,14 @@ impl Pool {
                 );
             }
         }
-        Pool { g, metas, certs, proposals, delegations, votes }
+        Pool {
+            g,
+            metas,
+            certs,
+            proposals,
+            delegations,
+            votes,
+        }
     }
 
     fn params(&self) -> GroupParams {
@@ -120,7 +145,8 @@ impl Pool {
         let mut d = GroupDelta::default();
         for variants in &self.certs {
             if rng.gen_bool(0.9) {
-                d.members.push(variants[rng.gen_range(0..variants.len())].clone());
+                d.members
+                    .push(variants[rng.gen_range(0..variants.len())].clone());
             }
         }
         for p in &self.proposals {
@@ -130,12 +156,14 @@ impl Pool {
         }
         for variants in &self.delegations {
             if rng.gen_bool(dens) {
-                d.delegations.push(variants[rng.gen_range(0..variants.len())].clone());
+                d.delegations
+                    .push(variants[rng.gen_range(0..variants.len())].clone());
             }
         }
         for variants in &self.votes {
             if rng.gen_bool(dens * 0.6) {
-                d.votes.push(variants[rng.gen_range(0..variants.len())].clone());
+                d.votes
+                    .push(variants[rng.gen_range(0..variants.len())].clone());
             }
         }
         // Shuffle delivery order: the result must not depend on it.
@@ -173,10 +201,18 @@ struct Stats {
     non_trivial_merges: usize,
 }
 
-fn check_laws(p: &GroupParams, a: &GroupState, b: &GroupState, c: &GroupState, stats: &mut Stats, ctx: &str) {
+fn check_laws(
+    p: &GroupParams,
+    a: &GroupState,
+    b: &GroupState,
+    c: &GroupState,
+    stats: &mut Stats,
+    ctx: &str,
+) {
     let (ab, bb, cb) = (a.to_bytes(), b.to_bytes(), c.to_bytes());
     for (n, s) in [("A", &ab), ("B", &bb), ("C", &cb)] {
-        GroupState::validate(p, s).unwrap_or_else(|e| panic!("{ctx}: generated state {n} invalid: {e}"));
+        GroupState::validate(p, s)
+            .unwrap_or_else(|e| panic!("{ctx}: generated state {n} invalid: {e}"));
     }
 
     // Idempotence.
@@ -185,25 +221,51 @@ fn check_laws(p: &GroupParams, a: &GroupState, b: &GroupState, c: &GroupState, s
     let m_ab = merge(p, &ab, &bb);
     assert_eq!(m_ab, merge(p, &bb, &ab), "{ctx}: merge not commutative");
     // Emitted state passes validate_state.
-    GroupState::validate(p, &m_ab).unwrap_or_else(|e| panic!("{ctx}: merge(A,B) emitted an invalid state: {e}"));
+    GroupState::validate(p, &m_ab)
+        .unwrap_or_else(|e| panic!("{ctx}: merge(A,B) emitted an invalid state: {e}"));
     // Absorption.
     assert_eq!(merge(p, &m_ab, &bb), m_ab, "{ctx}: absorption fails");
-    assert_eq!(merge(p, &m_ab, &ab), m_ab, "{ctx}: absorption fails (A side)");
+    assert_eq!(
+        merge(p, &m_ab, &ab),
+        m_ab,
+        "{ctx}: absorption fails (A side)"
+    );
     // The merge is an upper bound: merging the result in again changes nothing, and it is a fixpoint.
-    assert_eq!(merge(p, &m_ab, &m_ab), m_ab, "{ctx}: merge output is not a fixpoint");
+    assert_eq!(
+        merge(p, &m_ab, &m_ab),
+        m_ab,
+        "{ctx}: merge output is not a fixpoint"
+    );
     // Strict associativity, on raw valid states.
     let m_bc = merge(p, &bb, &cb);
     let left = merge(p, &m_ab, &cb);
     let right = merge(p, &ab, &m_bc);
     assert_eq!(left, right, "{ctx}: merge not associative");
-    GroupState::validate(p, &left).unwrap_or_else(|e| panic!("{ctx}: three-way merge invalid: {e}"));
+    GroupState::validate(p, &left)
+        .unwrap_or_else(|e| panic!("{ctx}: three-way merge invalid: {e}"));
     // Several states in one update call agree with the fold.
-    assert_eq!(update(p, &ab, &[&bb, &cb], &[]).unwrap(), left, "{ctx}: multi-state update differs from fold");
+    assert_eq!(
+        update(p, &ab, &[&bb, &cb], &[]).unwrap(),
+        left,
+        "{ctx}: multi-state update differs from fold"
+    );
     // Merge outputs are themselves inputs to the laws.
-    assert_eq!(merge(p, &left, &m_ab), left, "{ctx}: absorption of a sub-merge fails");
-    assert_eq!(merge(p, &m_ab, &cb), merge(p, &cb, &m_ab), "{ctx}: merge output not commutative with C");
+    assert_eq!(
+        merge(p, &left, &m_ab),
+        left,
+        "{ctx}: absorption of a sub-merge fails"
+    );
+    assert_eq!(
+        merge(p, &m_ab, &cb),
+        merge(p, &cb, &m_ab),
+        "{ctx}: merge output not commutative with C"
+    );
     // Determinism.
-    assert_eq!(merge(p, &ab, &bb), m_ab, "{ctx}: merge is not deterministic");
+    assert_eq!(
+        merge(p, &ab, &bb),
+        m_ab,
+        "{ctx}: merge is not deterministic"
+    );
 
     // Deltas: apply-twice == apply-once, and the delta path agrees with the state path.
     let sa = a.summary();
@@ -212,11 +274,22 @@ fn check_laws(p: &GroupParams, a: &GroupState, b: &GroupState, c: &GroupState, s
     let twice = update(p, &once, &[], &[&delta]).unwrap();
     assert_eq!(once, twice, "{ctx}: delta is not idempotent");
     GroupState::validate(p, &once).unwrap_or_else(|e| panic!("{ctx}: delta result invalid: {e}"));
-    assert_eq!(once, m_ab, "{ctx}: path agreement: get_state_delta(B, summary(A)) applied to A != merge(A, B)");
+    assert_eq!(
+        once, m_ab,
+        "{ctx}: path agreement: get_state_delta(B, summary(A)) applied to A != merge(A, B)"
+    );
     let rev = a.delta_for(&b.summary()).unwrap().to_bytes();
-    assert_eq!(update(p, &bb, &[], &[&rev]).unwrap(), m_ab, "{ctx}: path agreement (reverse)");
+    assert_eq!(
+        update(p, &bb, &[], &[&rev]).unwrap(),
+        m_ab,
+        "{ctx}: path agreement (reverse)"
+    );
     // Applying the delta to the merged state is a no-op.
-    assert_eq!(update(p, &m_ab, &[], &[&delta]).unwrap(), m_ab, "{ctx}: delta not absorbed");
+    assert_eq!(
+        update(p, &m_ab, &[], &[&delta]).unwrap(),
+        m_ab,
+        "{ctx}: delta not absorbed"
+    );
 
     // Bookkeeping for the coverage assertions below.
     let merged = GroupState::decode(&m_ab).unwrap();
@@ -225,11 +298,17 @@ fn check_laws(p: &GroupParams, a: &GroupState, b: &GroupState, c: &GroupState, s
     for (author, n) in &union {
         if *n > MAX_PROPOSALS_PER_AUTHOR {
             stats.cap_hit += 1;
-            assert_eq!(after[author], MAX_PROPOSALS_PER_AUTHOR, "{ctx}: cap not applied exactly");
+            assert_eq!(
+                after[author], MAX_PROPOSALS_PER_AUTHOR,
+                "{ctx}: cap not applied exactly"
+            );
         }
     }
     let union_votes: BTreeSet<_> = a.votes.keys().chain(b.votes.keys()).collect();
-    stats.votes_dropped_by_cap += union_votes.iter().filter(|k| !merged.votes.contains_key(**k)).count();
+    stats.votes_dropped_by_cap += union_votes
+        .iter()
+        .filter(|k| !merged.votes.contains_key(**k))
+        .count();
     if m_ab != ab && m_ab != bb {
         stats.non_trivial_merges += 1;
     }
@@ -243,7 +322,11 @@ fn merge_laws_hold_on_random_valid_states() {
         let pool = Pool::build(seed);
         let mut rng = StdRng::seed_from_u64(seed ^ 0xABCD_EF01);
         let p = pool.params();
-        let (a, b, c) = (pool.random_state(&mut rng), pool.random_state(&mut rng), pool.random_state(&mut rng));
+        let (a, b, c) = (
+            pool.random_state(&mut rng),
+            pool.random_state(&mut rng),
+            pool.random_state(&mut rng),
+        );
         check_laws(&p, &a, &b, &c, &mut stats, &format!("seed {seed}"));
         // Edge shapes: an empty state (meta only) and a state against itself.
         let empty = GroupState {
@@ -253,15 +336,35 @@ fn merge_laws_hold_on_random_valid_states() {
             delegations: BTreeMap::new(),
             votes: BTreeMap::new(),
         };
-        check_laws(&p, &empty, &a, &b, &mut stats, &format!("seed {seed} (empty)"));
-        check_laws(&p, &a, &a.clone(), &c, &mut stats, &format!("seed {seed} (duplicate)"));
+        check_laws(
+            &p,
+            &empty,
+            &a,
+            &b,
+            &mut stats,
+            &format!("seed {seed} (empty)"),
+        );
+        check_laws(
+            &p,
+            &a,
+            &a.clone(),
+            &c,
+            &mut stats,
+            &format!("seed {seed} (duplicate)"),
+        );
     }
     eprintln!(
         "merge law fuzzer: {cases} cases, cap path hit {} times, {} votes dropped through the cap/cascade, {} non-trivial merges",
         stats.cap_hit, stats.votes_dropped_by_cap, stats.non_trivial_merges
     );
-    assert!(stats.cap_hit > 0, "the per-author cap path was never exercised");
-    assert!(stats.non_trivial_merges > 0, "no merge ever combined two different states");
+    assert!(
+        stats.cap_hit > 0,
+        "the per-author cap path was never exercised"
+    );
+    assert!(
+        stats.non_trivial_merges > 0,
+        "no merge ever combined two different states"
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -296,14 +399,24 @@ fn random_ops(
                 }
             }
             5..=6 => {
-                let target = if rng.gen_bool(0.2) { None } else { Some(g.vk(&names[rng.gen_range(0..names.len())])) };
+                let target = if rng.gen_bool(0.2) {
+                    None
+                } else {
+                    Some(g.vk(&names[rng.gen_range(0..names.len())]))
+                };
                 do_delegate(&g.params, &sk, st, now, target);
             }
             _ => {
                 title_no += 1;
                 let author = heavy.filter(|_| rng.gen_bool(0.6)).unwrap_or(who);
                 let sk = g.sk(&names[author]).clone();
-                do_propose(&g.params, &sk, st, rng.gen_range(0..60), &format!("t{title_salt}-{title_no}"));
+                do_propose(
+                    &g.params,
+                    &sk,
+                    st,
+                    rng.gen_range(0..60),
+                    &format!("t{title_salt}-{title_no}"),
+                );
             }
         }
     }
@@ -312,7 +425,13 @@ fn random_ops(
         let sk = g.sk(&names[h]).clone();
         for _ in 0..rng.gen_range(0..22) {
             title_no += 1;
-            do_propose(&g.params, &sk, st, rng.gen_range(0..60), &format!("b{title_salt}-{title_no}"));
+            do_propose(
+                &g.params,
+                &sk,
+                st,
+                rng.gen_range(0..60),
+                &format!("b{title_salt}-{title_no}"),
+            );
         }
     }
 }
@@ -324,9 +443,17 @@ fn fork_case(seed: u64, replicas: usize) -> usize {
     let mut g = Group::from_rng(&mut rng, &names);
     // Common ancestor: a few proposals, votes, a delegation.
     for i in 0..rng.gen_range(2..5) {
-        g.propose(&names[rng.gen_range(0..n)], rng.gen_range(0..60), &format!("base{i}"));
+        g.propose(
+            &names[rng.gen_range(0..n)],
+            rng.gen_range(0..60),
+            &format!("base{i}"),
+        );
     }
-    let heavy = if rng.gen_bool(0.5) { Some(rng.gen_range(0..n)) } else { None };
+    let heavy = if rng.gen_bool(0.5) {
+        Some(rng.gen_range(0..n))
+    } else {
+        None
+    };
     let mut s0 = g.state.clone();
     random_ops(&mut rng, &g, &names, &mut s0, None, 0);
     let p = g.params;
@@ -355,11 +482,15 @@ fn fork_case(seed: u64, replicas: usize) -> usize {
                 if i == j {
                     continue;
                 }
-                let d = GroupState::decode(&snaps[j]).unwrap().delta_for(&si).unwrap();
+                let d = GroupState::decode(&snaps[j])
+                    .unwrap()
+                    .delta_for(&si)
+                    .unwrap();
                 if !d.is_empty() {
                     any = true;
                     states[i] = update(&p, &states[i], &[], &[&d.to_bytes()]).unwrap();
-                    GroupState::validate(&p, &states[i]).expect("a delta round emitted an invalid state");
+                    GroupState::validate(&p, &states[i])
+                        .expect("a delta round emitted an invalid state");
                 }
             }
         }
@@ -367,12 +498,18 @@ fn fork_case(seed: u64, replicas: usize) -> usize {
             break;
         }
         rounds += 1;
-        assert!(rounds <= 3, "seed {seed}, {replicas} replicas: still exchanging deltas after 3 rounds");
+        assert!(
+            rounds <= 3,
+            "seed {seed}, {replicas} replicas: still exchanging deltas after 3 rounds"
+        );
     }
     for (i, s) in states.iter().enumerate() {
         assert_eq!(s, &states[0], "seed {seed}: replica {i} diverged");
     }
-    assert_eq!(states[0], expected, "seed {seed}: converged state differs from the full merge");
+    assert_eq!(
+        states[0], expected,
+        "seed {seed}: converged state differs from the full merge"
+    );
     // Converged peers hold fixpoints and send each other nothing.
     assert_eq!(merge(&p, &states[0], &states[0]), states[0]);
     rounds
@@ -407,15 +544,23 @@ fn concurrent_votes_by_the_same_member_on_two_replicas_converge() {
     let mut r2 = g.state.clone();
     do_vote(&p, &bob, &mut r1, pid, 5, Some(Choice::Yes));
     do_vote(&p, &bob, &mut r2, pid, 5, Some(Choice::No));
-    assert_eq!(r1.vote_seq(&g.vk("bob"), &pid), r2.vote_seq(&g.vk("bob"), &pid));
+    assert_eq!(
+        r1.vote_seq(&g.vk("bob"), &pid),
+        r2.vote_seq(&g.vk("bob"), &pid)
+    );
     let d12 = r2.delta_for(&r1.summary()).unwrap();
     let d21 = r1.delta_for(&r2.summary()).unwrap();
     assert!(!d12.is_empty() && !d21.is_empty());
     let a = update(&p, &r1.to_bytes(), &[], &[&d12.to_bytes()]).unwrap();
     let b = update(&p, &r2.to_bytes(), &[], &[&d21.to_bytes()]).unwrap();
     assert_eq!(a, b);
-    let winner = r1.votes[&(g.vk("bob"), pid)].clone().max_by_sig(&r2.votes[&(g.vk("bob"), pid)]);
-    assert_eq!(GroupState::decode(&a).unwrap().votes[&(g.vk("bob"), pid)], winner);
+    let winner = r1.votes[&(g.vk("bob"), pid)]
+        .clone()
+        .max_by_sig(&r2.votes[&(g.vk("bob"), pid)]);
+    assert_eq!(
+        GroupState::decode(&a).unwrap().votes[&(g.vk("bob"), pid)],
+        winner
+    );
 }
 
 trait MaxBySig {
@@ -440,14 +585,22 @@ fn populated() -> Group {
     let mut g = Group::seeded(7, &names);
     let mut pids = Vec::new();
     for i in 0..6 {
-        pids.push(g.propose(&names[i], i as u64, &format!("Proposal number {i}, with a realistic title")));
+        pids.push(g.propose(
+            &names[i],
+            i as u64,
+            &format!("Proposal number {i}, with a realistic title"),
+        ));
     }
     for i in 0..8 {
         g.delegate(&names[i], Some(&names[(i + 1) % 8]));
     }
     for (i, nm) in names.iter().enumerate() {
         for pid in pids.iter().take(1 + i % 4) {
-            g.vote(nm, *pid, Some(if i % 2 == 0 { Choice::Yes } else { Choice::No }));
+            g.vote(
+                nm,
+                *pid,
+                Some(if i % 2 == 0 { Choice::Yes } else { Choice::No }),
+            );
         }
     }
     g.assert_valid();
@@ -462,13 +615,20 @@ fn an_up_to_date_peer_gets_a_zero_byte_delta() {
     assert!(d.is_empty());
     assert_eq!(d.to_bytes().len(), 0, "an empty delta must be zero bytes");
     // Zero bytes is a valid delta that changes nothing.
-    assert_eq!(update(&g.params, &s.to_bytes(), &[], &[&[]]).unwrap(), s.to_bytes());
+    assert_eq!(
+        update(&g.params, &s.to_bytes(), &[], &[&[]]).unwrap(),
+        s.to_bytes()
+    );
     // An equal state built by a different route has an equal summary.
     let rebuilt = GroupState::decode(&s.to_bytes()).unwrap();
     assert!(s.delta_for(&rebuilt.summary()).unwrap().is_empty());
     // A peer that holds a superset of records gets nothing either.
     let mut ahead = s.clone();
-    let mut g2 = Group { params: g.params, keys: g.keys.clone(), state: ahead.clone() };
+    let mut g2 = Group {
+        params: g.params,
+        keys: g.keys.clone(),
+        state: ahead.clone(),
+    };
     let first = *g2.state.proposals.keys().next().unwrap();
     g2.vote("m3", first, Some(Choice::No));
     ahead = g2.state.clone();
@@ -481,7 +641,11 @@ trait LenRecords {
 }
 impl LenRecords for GroupDelta {
     fn len_records(&self) -> usize {
-        self.meta.iter().count() + self.members.len() + self.proposals.len() + self.delegations.len() + self.votes.len()
+        self.meta.iter().count()
+            + self.members.len()
+            + self.proposals.len()
+            + self.delegations.len()
+            + self.votes.len()
     }
 }
 
@@ -531,7 +695,10 @@ fn expected_kept(all: &[(u64, ProposalId)]) -> BTreeSet<ProposalId> {
     let mut v = all.to_vec();
     v.sort();
     v.dedup();
-    v.into_iter().take(MAX_PROPOSALS_PER_AUTHOR).map(|(_, id)| id).collect()
+    v.into_iter()
+        .take(MAX_PROPOSALS_PER_AUTHOR)
+        .map(|(_, id)| id)
+        .collect()
 }
 
 #[test]
@@ -539,7 +706,9 @@ fn the_per_author_cap_keeps_exactly_the_32_smallest_and_drops_their_votes() {
     let mut g = Group::new(&["alice", "bob", "carol", "dave"]);
     let params = g.params;
     // Carol's proposals have the largest `created` of all, and carry votes: they must be untouched.
-    let carols: Vec<ProposalId> = (0..5).map(|i| g.propose("carol", 10_000 + i, &format!("c{i}"))).collect();
+    let carols: Vec<ProposalId> = (0..5)
+        .map(|i| g.propose("carol", 10_000 + i, &format!("c{i}")))
+        .collect();
     for (i, c) in carols.iter().enumerate() {
         g.vote("alice", *c, Some(Choice::Yes));
         g.vote("dave", *c, if i % 2 == 0 { Some(Choice::No) } else { None });
@@ -552,19 +721,39 @@ fn the_per_author_cap_keeps_exactly_the_32_smallest_and_drops_their_votes() {
         let id = g.propose("bob", created, &format!("b{i}"));
         bobs.push((created, id));
     }
-    assert_eq!(g.state.proposals.values().filter(|p| p.author == g.vk("bob")).count(), 32);
+    assert_eq!(
+        g.state
+            .proposals
+            .values()
+            .filter(|p| p.author == g.vk("bob"))
+            .count(),
+        32
+    );
     let newest_bob = bobs.last().unwrap().1; // created 131: the first to be evicted
     let oldest_bob = bobs[0].1;
     g.vote("carol", newest_bob, Some(Choice::Yes));
     g.vote("carol", oldest_bob, Some(Choice::No));
     g.vote("bob", newest_bob, Some(Choice::No));
-    let carol_votes_before: Vec<_> = g.state.votes.values().filter(|v| carols.contains(&v.proposal)).cloned().collect();
+    let carol_votes_before: Vec<_> = g
+        .state
+        .votes
+        .values()
+        .filter(|v| carols.contains(&v.proposal))
+        .cloned()
+        .collect();
     assert_eq!(carol_votes_before.len(), 10);
 
     // The 33rd proposal, larger than all kept ones, is dropped at once.
     let late = g.propose("bob", 5_000, "too late");
     assert!(!g.state.proposals.contains_key(&late));
-    assert_eq!(g.state.proposals.values().filter(|p| p.author == g.vk("bob")).count(), 32);
+    assert_eq!(
+        g.state
+            .proposals
+            .values()
+            .filter(|p| p.author == g.vk("bob"))
+            .count(),
+        32
+    );
     g.assert_valid();
 
     // Now eight smaller ones push eight old ones out, newest first.
@@ -574,8 +763,13 @@ fn the_per_author_cap_keeps_exactly_the_32_smallest_and_drops_their_votes() {
         bobs.push((i, id));
     }
     let kept = expected_kept(&bobs);
-    let bob_now: BTreeSet<ProposalId> =
-        g.state.proposals.iter().filter(|(_, p)| p.author == g.vk("bob")).map(|(id, _)| *id).collect();
+    let bob_now: BTreeSet<ProposalId> = g
+        .state
+        .proposals
+        .iter()
+        .filter(|(_, p)| p.author == g.vk("bob"))
+        .map(|(id, _)| *id)
+        .collect();
     assert_eq!(bob_now, kept, "exactly the 32 smallest (created, id)");
     assert!(!g.state.proposals.contains_key(&newest_bob));
     assert!(g.state.proposals.contains_key(&oldest_bob));
@@ -583,12 +777,22 @@ fn the_per_author_cap_keeps_exactly_the_32_smallest_and_drops_their_votes() {
     assert!(!g.state.votes.contains_key(&(g.vk("carol"), newest_bob)));
     assert!(!g.state.votes.contains_key(&(g.vk("bob"), newest_bob)));
     assert!(g.state.votes.contains_key(&(g.vk("carol"), oldest_bob)));
-    assert!(g.state.votes.values().all(|v| g.state.proposals.contains_key(&v.proposal)));
+    assert!(g
+        .state
+        .votes
+        .values()
+        .all(|v| g.state.proposals.contains_key(&v.proposal)));
     // Other authors untouched.
     for c in &carols {
         assert!(g.state.proposals.contains_key(c));
     }
-    let carol_votes_after: Vec<_> = g.state.votes.values().filter(|v| carols.contains(&v.proposal)).cloned().collect();
+    let carol_votes_after: Vec<_> = g
+        .state
+        .votes
+        .values()
+        .filter(|v| carols.contains(&v.proposal))
+        .cloned()
+        .collect();
     assert_eq!(carol_votes_after, carol_votes_before);
     g.assert_valid();
 
@@ -597,7 +801,11 @@ fn the_per_author_cap_keeps_exactly_the_32_smallest_and_drops_their_votes() {
     members_only.proposals.clear();
     members_only.votes.clear();
     members_only.delegations.clear();
-    let mut newer = Group { params, keys: g.keys.clone(), state: members_only };
+    let mut newer = Group {
+        params,
+        keys: g.keys.clone(),
+        state: members_only,
+    };
     for i in 0..8u64 {
         newer.propose("bob", i, &format!("early{i}"));
     }
@@ -628,19 +836,40 @@ fn cap_outcome_is_independent_of_arrival_order_and_ties() {
 
         // One big delta.
         let mut s = base.clone();
-        let d = GroupDelta { proposals: order.clone(), ..Default::default() };
+        let d = GroupDelta {
+            proposals: order.clone(),
+            ..Default::default()
+        };
         assert_eq!(s.apply_delta(&params, &d), 0);
         // One proposal at a time.
         let mut t = base.clone();
         for p in &order {
-            t.apply_delta(&params, &GroupDelta { proposals: vec![p.clone()], ..Default::default() });
+            t.apply_delta(
+                &params,
+                &GroupDelta {
+                    proposals: vec![p.clone()],
+                    ..Default::default()
+                },
+            );
         }
         // Two halves merged as whole states.
         let (h1, h2) = order.split_at(20);
         let mut a = base.clone();
-        a.apply_delta(&params, &GroupDelta { proposals: h1.to_vec(), ..Default::default() });
+        a.apply_delta(
+            &params,
+            &GroupDelta {
+                proposals: h1.to_vec(),
+                ..Default::default()
+            },
+        );
         let mut b = base.clone();
-        b.apply_delta(&params, &GroupDelta { proposals: h2.to_vec(), ..Default::default() });
+        b.apply_delta(
+            &params,
+            &GroupDelta {
+                proposals: h2.to_vec(),
+                ..Default::default()
+            },
+        );
         let m = merge(&params, &a.to_bytes(), &b.to_bytes());
 
         for bytes in [s.to_bytes(), t.to_bytes(), m] {

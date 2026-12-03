@@ -10,8 +10,8 @@
 #
 # Needs: freenet, fdev and dx on PATH (see publish-ui-local.sh), python3 with
 # `cryptography` (devnet.sh), node, and Playwright with a chromium browser. The script
-# looks for Playwright in $PLAYWRIGHT_DIR, then in the playwright-skill
-# (~/.claude/skills/playwright-skill: `cd` there and `npm install && npx playwright
+# looks for Playwright in $PLAYWRIGHT_DIR, then in
+# (~/.cache/ld-playwright: `cd` there and `npm install && npx playwright
 # install chromium` once if it is missing).
 #
 # Environment: LD_E2E_DIR, LD_DEVNET_WS_BASE (default 7701; node N is on base+N),

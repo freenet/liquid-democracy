@@ -23,7 +23,10 @@ fn check_group(group: &[u8]) -> Result<GroupParams, ErrorKind> {
     GroupParams::from_bytes(group).map_err(|_| ErrorKind::BadGroup)
 }
 
-fn load_key<S: SecretStore + ?Sized>(store: &S, group: &[u8]) -> Result<Option<SigningKey>, ErrorKind> {
+fn load_key<S: SecretStore + ?Sized>(
+    store: &S,
+    group: &[u8],
+) -> Result<Option<SigningKey>, ErrorKind> {
     match store.get_secret(&sk_key(group)) {
         None => Ok(None),
         Some(bytes) => {
@@ -80,7 +83,9 @@ fn handle_inner<S: SecretStore + ?Sized>(
                 Some(sk) => sk,
                 None => {
                     if index.len() >= MAX_GROUPS {
-                        return Err(ErrorKind::Storage(format!("this node already holds {MAX_GROUPS} group identities")));
+                        return Err(ErrorKind::Storage(format!(
+                            "this node already holds {MAX_GROUPS} group identities"
+                        )));
                     }
                     let seed = rng(32);
                     if seed.len() != 32 || seed.iter().all(|b| *b == 0) {
@@ -97,7 +102,10 @@ fn handle_inner<S: SecretStore + ?Sized>(
                 index.push(group.clone());
                 save_index(store, &index)?;
             }
-            Ok(Response::Identity { group, public_key: Vk::from_signing_key(&sk) })
+            Ok(Response::Identity {
+                group,
+                public_key: Vk::from_signing_key(&sk),
+            })
         }
         Request::GetIdentity { group } => {
             check_group(&group)?;
@@ -122,17 +130,29 @@ fn handle_inner<S: SecretStore + ?Sized>(
                 return Err(ErrorKind::NotSignable);
             }
             let signature = sign(&sk, &payload);
-            Ok(Response::Signature { group, public_key: Vk::from_signing_key(&sk), signature })
+            Ok(Response::Signature {
+                group,
+                public_key: Vk::from_signing_key(&sk),
+                signature,
+            })
         }
-        Request::Export { .. } => Err(ErrorKind::BadRequest("export is handled by the entry point".into())),
+        Request::Export { .. } => Err(ErrorKind::BadRequest(
+            "export is handled by the entry point".into(),
+        )),
         Request::CreateGroup => {
             let mut index = load_index(store)?;
             if index.len() >= MAX_GROUPS {
-                return Err(ErrorKind::Storage(format!("this node already holds {MAX_GROUPS} group identities")));
+                return Err(ErrorKind::Storage(format!(
+                    "this node already holds {MAX_GROUPS} group identities"
+                )));
             }
             let seed = rng(32);
             let nonce = rng(16);
-            if seed.len() != 32 || seed.iter().all(|b| *b == 0) || nonce.len() != 16 || nonce.iter().all(|b| *b == 0) {
+            if seed.len() != 32
+                || seed.iter().all(|b| *b == 0)
+                || nonce.len() != 16
+                || nonce.iter().all(|b| *b == 0)
+            {
                 return Err(ErrorKind::BadRandomness);
             }
             let sk = SigningKey::from_bytes(&seed.clone().try_into().expect("length checked"));
@@ -150,7 +170,10 @@ fn handle_inner<S: SecretStore + ?Sized>(
             }
             index.push(group.clone());
             save_index(store, &index)?;
-            Ok(Response::Identity { group, public_key: params.owner })
+            Ok(Response::Identity {
+                group,
+                public_key: params.owner,
+            })
         }
     }
 }
@@ -165,7 +188,11 @@ mod tests {
     pub struct MapStore(pub BTreeMap<Vec<u8>, Vec<u8>>);
     impl SecretStore for MapStore {
         fn list_secrets(&self, prefix: &[u8]) -> Vec<Vec<u8>> {
-            self.0.keys().filter(|k| k.starts_with(prefix)).cloned().collect()
+            self.0
+                .keys()
+                .filter(|k| k.starts_with(prefix))
+                .cloned()
+                .collect()
         }
         fn get_secret(&self, key: &[u8]) -> Option<Vec<u8>> {
             self.0.get(key).cloned()
@@ -189,11 +216,20 @@ mod tests {
     }
 
     fn params(seed: u8) -> GroupParams {
-        GroupParams { owner: Vk([seed; 32]), nonce: [seed; 16] }
+        GroupParams {
+            owner: Vk([seed; 32]),
+            nonce: [seed; 16],
+        }
     }
 
     fn create(store: &mut MapStore, rng: &mut dyn FnMut(usize) -> Vec<u8>, g: &GroupParams) -> Vk {
-        match handle(store, rng, Request::CreateIdentity { group: g.to_bytes().to_vec() }) {
+        match handle(
+            store,
+            rng,
+            Request::CreateIdentity {
+                group: g.to_bytes().to_vec(),
+            },
+        ) {
             Response::Identity { public_key, .. } => public_key,
             other => panic!("{other:?}"),
         }
@@ -203,25 +239,43 @@ mod tests {
     fn create_group_owns_the_group_and_can_sign_for_it() {
         let mut store = MapStore::default();
         let mut rng = counter_rng();
-        let Response::Identity { group, public_key } = handle(&mut store, &mut rng, Request::CreateGroup) else {
+        let Response::Identity { group, public_key } =
+            handle(&mut store, &mut rng, Request::CreateGroup)
+        else {
             panic!("expected identity");
         };
         let params = GroupParams::from_bytes(&group).unwrap();
         assert_eq!(params.owner, public_key, "the new key owns the group");
         // Listed, and usable to sign the owner's own records for that group.
-        let Response::Groups(groups) = handle(&mut store, &mut rng, Request::ListGroups) else { panic!() };
+        let Response::Groups(groups) = handle(&mut store, &mut rng, Request::ListGroups) else {
+            panic!()
+        };
         assert_eq!(groups, vec![(group.clone(), public_key)]);
         let payload = ld_common::SignedMeta::signing_bytes(&params, "Garden");
-        let Response::Signature { signature, .. } = handle(&mut store, &mut rng, Request::Sign { group: group.clone(), payload: payload.clone() }) else {
+        let Response::Signature { signature, .. } = handle(
+            &mut store,
+            &mut rng,
+            Request::Sign {
+                group: group.clone(),
+                payload: payload.clone(),
+            },
+        ) else {
             panic!("expected signature");
         };
         assert!(ld_common::verify(&public_key, &payload, &signature));
         // A second call makes a different group, never reusing the first.
-        let Response::Identity { group: g2, .. } = handle(&mut store, &mut rng, Request::CreateGroup) else { panic!() };
+        let Response::Identity { group: g2, .. } =
+            handle(&mut store, &mut rng, Request::CreateGroup)
+        else {
+            panic!()
+        };
         assert_ne!(g2, group);
         // Zero randomness is refused.
         let mut zero = |n: usize| vec![0u8; n];
-        assert_eq!(handle(&mut store, &mut zero, Request::CreateGroup), Response::Error(ErrorKind::BadRandomness));
+        assert_eq!(
+            handle(&mut store, &mut zero, Request::CreateGroup),
+            Response::Error(ErrorKind::BadRandomness)
+        );
     }
 
     #[test]
@@ -244,12 +298,18 @@ mod tests {
     #[test]
     fn create_refuses_bad_group_and_bad_randomness() {
         let mut s = MapStore::default();
-        let r = handle(&mut s, &mut counter_rng(), Request::CreateIdentity { group: vec![0; 47] });
+        let r = handle(
+            &mut s,
+            &mut counter_rng(),
+            Request::CreateIdentity { group: vec![0; 47] },
+        );
         assert_eq!(r, Response::Error(ErrorKind::BadGroup));
         let r = handle(
             &mut s,
             &mut |n| vec![0; n],
-            Request::CreateIdentity { group: params(1).to_bytes().to_vec() },
+            Request::CreateIdentity {
+                group: params(1).to_bytes().to_vec(),
+            },
         );
         assert_eq!(r, Response::Error(ErrorKind::BadRandomness));
         assert!(s.0.is_empty(), "nothing may be stored after a refusal");
@@ -262,13 +322,31 @@ mod tests {
         let g = params(1);
         let g_bytes = g.to_bytes().to_vec();
         assert_eq!(
-            handle(&mut s, &mut rng, Request::GetIdentity { group: g_bytes.clone() }),
-            Response::MaybeIdentity { group: g_bytes.clone(), public_key: None }
+            handle(
+                &mut s,
+                &mut rng,
+                Request::GetIdentity {
+                    group: g_bytes.clone()
+                }
+            ),
+            Response::MaybeIdentity {
+                group: g_bytes.clone(),
+                public_key: None
+            }
         );
         let pk = create(&mut s, &mut rng, &g);
         assert_eq!(
-            handle(&mut s, &mut rng, Request::GetIdentity { group: g_bytes.clone() }),
-            Response::MaybeIdentity { group: g_bytes, public_key: Some(pk) }
+            handle(
+                &mut s,
+                &mut rng,
+                Request::GetIdentity {
+                    group: g_bytes.clone()
+                }
+            ),
+            Response::MaybeIdentity {
+                group: g_bytes,
+                public_key: Some(pk)
+            }
         );
     }
 
@@ -276,7 +354,10 @@ mod tests {
     fn list_groups_lists_created_identities() {
         let mut s = MapStore::default();
         let mut rng = counter_rng();
-        assert_eq!(handle(&mut s, &mut rng, Request::ListGroups), Response::Groups(vec![]));
+        assert_eq!(
+            handle(&mut s, &mut rng, Request::ListGroups),
+            Response::Groups(vec![])
+        );
         let (g1, g2) = (params(1), params(2));
         let p1 = create(&mut s, &mut rng, &g1);
         let p2 = create(&mut s, &mut rng, &g2);
@@ -284,7 +365,10 @@ mod tests {
         match handle(&mut s, &mut rng, Request::ListGroups) {
             Response::Groups(mut v) => {
                 v.sort();
-                assert_eq!(v, vec![(g1.to_bytes().to_vec(), p1), (g2.to_bytes().to_vec(), p2)]);
+                assert_eq!(
+                    v,
+                    vec![(g1.to_bytes().to_vec(), p1), (g2.to_bytes().to_vec(), p2)]
+                );
             }
             other => panic!("{other:?}"),
         }
@@ -301,9 +385,20 @@ mod tests {
         let g = params(1);
         let pk = create(&mut s, &mut rng, &g);
         let payload = vote_bytes(&g, &pk);
-        let r = handle(&mut s, &mut rng, Request::Sign { group: g.to_bytes().to_vec(), payload: payload.clone() });
+        let r = handle(
+            &mut s,
+            &mut rng,
+            Request::Sign {
+                group: g.to_bytes().to_vec(),
+                payload: payload.clone(),
+            },
+        );
         match r {
-            Response::Signature { public_key, signature, .. } => {
+            Response::Signature {
+                public_key,
+                signature,
+                ..
+            } => {
                 assert_eq!(public_key, pk);
                 assert!(verify(&pk, &payload, &signature));
                 let mut tampered = payload.clone();
@@ -321,7 +416,10 @@ mod tests {
         let (g1, g2) = (params(1), params(2));
         let pk = create(&mut s, &mut rng, &g1);
         create(&mut s, &mut rng, &g2);
-        let sign_req = |g: &GroupParams, payload: Vec<u8>| Request::Sign { group: g.to_bytes().to_vec(), payload };
+        let sign_req = |g: &GroupParams, payload: Vec<u8>| Request::Sign {
+            group: g.to_bytes().to_vec(),
+            payload,
+        };
 
         // Payload built for g2, asked of g1's key.
         let r = handle(&mut s, &mut rng, sign_req(&g1, vote_bytes(&g2, &pk)));
@@ -330,8 +428,14 @@ mod tests {
         // No known domain tag.
         let mut raw = b"evil\0".to_vec();
         raw.extend_from_slice(&g1.to_bytes());
-        assert_eq!(handle(&mut s, &mut rng, sign_req(&g1, raw)), Response::Error(ErrorKind::NotSignable));
-        assert_eq!(handle(&mut s, &mut rng, sign_req(&g1, vec![])), Response::Error(ErrorKind::NotSignable));
+        assert_eq!(
+            handle(&mut s, &mut rng, sign_req(&g1, raw)),
+            Response::Error(ErrorKind::NotSignable)
+        );
+        assert_eq!(
+            handle(&mut s, &mut rng, sign_req(&g1, vec![])),
+            Response::Error(ErrorKind::NotSignable)
+        );
 
         // Signable payload but no identity for that group.
         let g3 = params(3);
@@ -345,28 +449,55 @@ mod tests {
         let mut rng = counter_rng();
         let g = params(1); // owner is not this device's key
         let pk = create(&mut s, &mut rng, &g);
-        let sign_req = |payload: Vec<u8>| Request::Sign { group: g.to_bytes().to_vec(), payload };
+        let sign_req = |payload: Vec<u8>| Request::Sign {
+            group: g.to_bytes().to_vec(),
+            payload,
+        };
         // A vote claiming to be cast by someone else.
         let other = Vk([5; 32]);
-        assert_eq!(handle(&mut s, &mut rng, sign_req(vote_bytes(&g, &other))), Response::Error(ErrorKind::NotSignable));
+        assert_eq!(
+            handle(&mut s, &mut rng, sign_req(vote_bytes(&g, &other))),
+            Response::Error(ErrorKind::NotSignable)
+        );
         // A delegation and a proposal naming someone else.
         let d = ld_common::Delegation::signing_bytes(&g, &other, 1, Some(&pk));
-        assert_eq!(handle(&mut s, &mut rng, sign_req(d)), Response::Error(ErrorKind::NotSignable));
+        assert_eq!(
+            handle(&mut s, &mut rng, sign_req(d)),
+            Response::Error(ErrorKind::NotSignable)
+        );
         let p = ld_common::Proposal::signing_bytes(&g, &other, 1, "t", "b");
-        assert_eq!(handle(&mut s, &mut rng, sign_req(p)), Response::Error(ErrorKind::NotSignable));
+        assert_eq!(
+            handle(&mut s, &mut rng, sign_req(p)),
+            Response::Error(ErrorKind::NotSignable)
+        );
         // Member admission and group metadata: owner only.
         let m = ld_common::MemberCert::signing_bytes(&g, &pk, "Me");
-        assert_eq!(handle(&mut s, &mut rng, sign_req(m)), Response::Error(ErrorKind::NotSignable));
+        assert_eq!(
+            handle(&mut s, &mut rng, sign_req(m)),
+            Response::Error(ErrorKind::NotSignable)
+        );
         let meta = ld_common::SignedMeta::signing_bytes(&g, "Group");
-        assert_eq!(handle(&mut s, &mut rng, sign_req(meta)), Response::Error(ErrorKind::NotSignable));
+        assert_eq!(
+            handle(&mut s, &mut rng, sign_req(meta)),
+            Response::Error(ErrorKind::NotSignable)
+        );
         // Its own records are fine.
-        assert!(matches!(handle(&mut s, &mut rng, sign_req(vote_bytes(&g, &pk))), Response::Signature { .. }));
+        assert!(matches!(
+            handle(&mut s, &mut rng, sign_req(vote_bytes(&g, &pk))),
+            Response::Signature { .. }
+        ));
         let own = ld_common::Delegation::signing_bytes(&g, &pk, 1, None);
-        assert!(matches!(handle(&mut s, &mut rng, sign_req(own)), Response::Signature { .. }));
+        assert!(matches!(
+            handle(&mut s, &mut rng, sign_req(own)),
+            Response::Signature { .. }
+        ));
         // Oversized payload.
         let mut big = vote_bytes(&g, &pk);
         big.resize(ld_common::MAX_SIGNABLE_PAYLOAD + 1, 0);
-        assert_eq!(handle(&mut s, &mut rng, sign_req(big)), Response::Error(ErrorKind::NotSignable));
+        assert_eq!(
+            handle(&mut s, &mut rng, sign_req(big)),
+            Response::Error(ErrorKind::NotSignable)
+        );
     }
 
     #[test]
@@ -374,8 +505,18 @@ mod tests {
         let mut s = MapStore::default();
         let g = params(1);
         s.0.insert(sk_key(&g.to_bytes()), vec![1; 5]);
-        let r = handle(&mut s, &mut counter_rng(), Request::CreateIdentity { group: g.to_bytes().to_vec() });
+        let r = handle(
+            &mut s,
+            &mut counter_rng(),
+            Request::CreateIdentity {
+                group: g.to_bytes().to_vec(),
+            },
+        );
         assert!(matches!(r, Response::Error(ErrorKind::Storage(_))));
-        assert_eq!(s.0.get(&sk_key(&g.to_bytes())).unwrap().len(), 5, "must not overwrite");
+        assert_eq!(
+            s.0.get(&sk_key(&g.to_bytes())).unwrap().len(),
+            5,
+            "must not overwrite"
+        );
     }
 }

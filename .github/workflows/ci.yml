@@ -1,0 +1,27 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # rust-toolchain.toml pins the compiler and the wasm32 target; rustup installs them.
+      - name: Toolchain
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - name: Format
+        run: cargo fmt --all --check
+      - name: Clippy (native)
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: Clippy (web app, wasm)
+        run: cargo clippy -p ld-ui --target wasm32-unknown-unknown --locked -- -D warnings
+      - name: Tests
+        run: cargo test --workspace --locked

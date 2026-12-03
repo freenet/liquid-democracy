@@ -49,7 +49,12 @@ fn replaying_an_older_vote_in_any_order_leaves_the_newest() {
             let d = s.delta_with_vote(v.clone());
             assert_eq!(s.apply_delta(&g.params, &d), 0);
         }
-        assert_eq!(s.votes[&(g.vk("bob"), p)], newest, "order {:?}", order.iter().map(|v| v.seq).collect::<Vec<_>>());
+        assert_eq!(
+            s.votes[&(g.vk("bob"), p)],
+            newest,
+            "order {:?}",
+            order.iter().map(|v| v.seq).collect::<Vec<_>>()
+        );
         GroupState::validate(&g.params, &s.to_bytes()).unwrap();
 
         // Via whole states, one record each.
@@ -116,21 +121,31 @@ fn equal_seq_different_content_resolves_the_same_in_any_order() {
     let a = Vote::create(&g.params, sk, p, 9, Some(Yes));
     let b = Vote::create(&g.params, sk, p, 9, Some(No));
     let c = Vote::create(&g.params, sk, p, 9, None);
-    let winner = [a.clone(), b.clone(), c.clone()].into_iter().max_by_key(|v| v.sig).unwrap();
+    let winner = [a.clone(), b.clone(), c.clone()]
+        .into_iter()
+        .max_by_key(|v| v.sig)
+        .unwrap();
     for order in permutations(&[a, b, c]) {
         let mut s = g.state.clone();
         for v in &order {
             let d = s.delta_with_vote(v.clone());
             s.apply_delta(&g.params, &d);
         }
-        assert_eq!(s.votes[&(g.vk("bob"), p)], winner, "higher signature bytes must win");
+        assert_eq!(
+            s.votes[&(g.vk("bob"), p)],
+            winner,
+            "higher signature bytes must win"
+        );
     }
 
     // Delegations likewise.
     let a = Delegation::create(&g.params, sk, 9, Some(g.vk("alice")));
     let b = Delegation::create(&g.params, sk, 9, Some(g.vk("carol")));
     let c = Delegation::create(&g.params, sk, 9, None);
-    let winner = [a.clone(), b.clone(), c.clone()].into_iter().max_by_key(|d| d.sig).unwrap();
+    let winner = [a.clone(), b.clone(), c.clone()]
+        .into_iter()
+        .max_by_key(|d| d.sig)
+        .unwrap();
     for order in permutations(&[a, b, c]) {
         let mut s = g.state.clone();
         for d in &order {
@@ -201,7 +216,11 @@ fn a_stale_client_still_wins_with_next_seq() {
     let seq = next_seq(held, 1);
     assert_eq!(seq, t0 + 1);
     let del = Delegation::create(&g.params, &sk, seq, None);
-    let d = GroupDelta { delegations: vec![del], members: vec![], ..Default::default() };
+    let d = GroupDelta {
+        delegations: vec![del],
+        members: vec![],
+        ..Default::default()
+    };
     assert_eq!(g.state.apply_delta(&g.params, &d), 0);
     assert_eq!(g.state.delegations[&g.vk("bob")].target, None);
 }

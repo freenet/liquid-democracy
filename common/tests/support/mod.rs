@@ -6,12 +6,16 @@
 use ed25519_dalek::SigningKey;
 use ld_common::resolve::Tally;
 use ld_common::state::{GroupDelta, GroupState};
-use ld_common::{next_seq, tally, Choice, Delegation, GroupParams, MemberCert, Proposal, ProposalId, Vk, Vote};
+use ld_common::{
+    next_seq, tally, Choice, Delegation, GroupParams, MemberCert, Proposal, ProposalId, Vk, Vote,
+};
 use rand::rngs::{OsRng, StdRng};
 use rand::{CryptoRng, RngCore, SeedableRng};
 use std::collections::BTreeMap;
 
-pub const NAMES: [&str; 8] = ["alice", "bob", "carol", "dave", "erin", "frank", "grace", "heidi"];
+pub const NAMES: [&str; 8] = [
+    "alice", "bob", "carol", "dave", "erin", "frank", "grace", "heidi",
+];
 
 pub fn assert_applied(skipped: usize, what: &str) {
     assert_eq!(skipped, 0, "setup delta was skipped: {what}");
@@ -47,7 +51,13 @@ pub fn do_vote(
     assert_applied(st.apply_delta(params, &d), "vote");
 }
 
-pub fn do_delegate(params: &GroupParams, sk: &SigningKey, st: &mut GroupState, now: u64, target: Option<Vk>) {
+pub fn do_delegate(
+    params: &GroupParams,
+    sk: &SigningKey,
+    st: &mut GroupState,
+    now: u64,
+    target: Option<Vk>,
+) {
     let me = Vk::from_signing_key(sk);
     let seq = next_seq(st.delegation_seq(&me), now);
     let d = Delegation::create(params, sk, seq, target);
@@ -80,9 +90,16 @@ impl Group {
         let owner = &keys[names[0].as_ref()];
         let mut nonce = [0u8; 16];
         rng.fill_bytes(&mut nonce);
-        let params = GroupParams { owner: Vk::from_signing_key(owner), nonce };
+        let params = GroupParams {
+            owner: Vk::from_signing_key(owner),
+            nonce,
+        };
         let state = GroupState::create(&params, owner, "The Group", names[0].as_ref());
-        let mut g = Group { params, keys, state };
+        let mut g = Group {
+            params,
+            keys,
+            state,
+        };
         for n in &names[1..] {
             g.admit(n.as_ref());
         }
@@ -90,7 +107,9 @@ impl Group {
     }
 
     pub fn sk(&self, name: &str) -> &SigningKey {
-        self.keys.get(name).unwrap_or_else(|| panic!("no key for {name}"))
+        self.keys
+            .get(name)
+            .unwrap_or_else(|| panic!("no key for {name}"))
     }
 
     pub fn vk(&self, name: &str) -> Vk {
@@ -98,7 +117,10 @@ impl Group {
     }
 
     pub fn owner_sk(&self) -> &SigningKey {
-        self.keys.values().find(|k| Vk::from_signing_key(k) == self.params.owner).expect("owner key")
+        self.keys
+            .values()
+            .find(|k| Vk::from_signing_key(k) == self.params.owner)
+            .expect("owner key")
     }
 
     /// A key that is never admitted.
@@ -142,14 +164,21 @@ impl Group {
     }
 
     pub fn assert_valid(&self) {
-        GroupState::validate(&self.params, &self.state.to_bytes()).expect("group state must be valid");
+        GroupState::validate(&self.params, &self.state.to_bytes())
+            .expect("group state must be valid");
     }
 }
 
 pub fn delta_of_members(m: Vec<MemberCert>) -> GroupDelta {
-    GroupDelta { members: m, ..Default::default() }
+    GroupDelta {
+        members: m,
+        ..Default::default()
+    }
 }
 
 pub fn fuzz_cases() -> u64 {
-    std::env::var("LD_FUZZ_CASES").ok().and_then(|s| s.parse().ok()).unwrap_or(200)
+    std::env::var("LD_FUZZ_CASES")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(200)
 }

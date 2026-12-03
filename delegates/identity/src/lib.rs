@@ -19,7 +19,9 @@ use ld_identity_api::{ErrorKind, Request, Response};
 /// equals the delegate parameters; fails closed on `None`, any other WebApp,
 /// any Delegate origin, and malformed parameters.
 pub fn authorize(params: &[u8], origin: Option<&MessageOrigin>) -> Result<(), MigrateError> {
-    let id: [u8; 32] = params.try_into().map_err(|_| MigrateError::UnauthorizedOrigin)?;
+    let id: [u8; 32] = params
+        .try_into()
+        .map_err(|_| MigrateError::UnauthorizedOrigin)?;
     OriginPolicy::SameWebApp(ContractInstanceId::new(id)).authorize(origin)
 }
 
@@ -89,7 +91,13 @@ impl DelegateInterface for IdentityDelegate {
                     return Err(DelegateError::Other("already processed message".into()));
                 }
                 let mut rng = |n: usize| freenet_stdlib::rand::rand_bytes(n as u32);
-                handle_message(&mut CtxStore(ctx), &mut rng, parameters.as_ref(), origin.as_ref(), &msg.payload)
+                handle_message(
+                    &mut CtxStore(ctx),
+                    &mut rng,
+                    parameters.as_ref(),
+                    origin.as_ref(),
+                    &msg.payload,
+                )
             }
             // This delegate needs no background input. Refuse rather than ignore
             // so nothing is silently treated as handled.
@@ -109,7 +117,11 @@ mod tests {
     struct MapStore(BTreeMap<Vec<u8>, Vec<u8>>);
     impl SecretStore for MapStore {
         fn list_secrets(&self, p: &[u8]) -> Vec<Vec<u8>> {
-            self.0.keys().filter(|k| k.starts_with(p)).cloned().collect()
+            self.0
+                .keys()
+                .filter(|k| k.starts_with(p))
+                .cloned()
+                .collect()
         }
         fn get_secret(&self, k: &[u8]) -> Option<Vec<u8>> {
             self.0.get(k).cloned()
@@ -146,7 +158,12 @@ mod tests {
     fn dispatch_is_gated_and_replies_are_processed() {
         let mut s = MapStore::default();
         let mut rng = |n: usize| vec![9u8; n];
-        let g = GroupParams { owner: Vk([1; 32]), nonce: [1; 16] }.to_bytes().to_vec();
+        let g = GroupParams {
+            owner: Vk([1; 32]),
+            nonce: [1; 16],
+        }
+        .to_bytes()
+        .to_vec();
         let payload = Request::CreateIdentity { group: g.clone() }.to_bytes();
 
         assert!(handle_message(&mut s, &mut rng, &APP, None, &payload).is_err());
@@ -155,12 +172,21 @@ mod tests {
         assert!(s.0.is_empty(), "a refused request must not touch the store");
 
         let out = handle_message(&mut s, &mut rng, &APP, Some(&app()), &payload).unwrap();
-        let OutboundDelegateMsg::ApplicationMessage(m) = &out[0] else { panic!() };
+        let OutboundDelegateMsg::ApplicationMessage(m) = &out[0] else {
+            panic!()
+        };
         assert!(m.processed);
-        assert!(matches!(Response::from_bytes(&m.payload).unwrap(), Response::Identity { .. }));
+        assert!(matches!(
+            Response::from_bytes(&m.payload).unwrap(),
+            Response::Identity { .. }
+        ));
 
         // Refusals surface as errors.
-        let bad = Request::Sign { group: g, payload: b"nope".to_vec() }.to_bytes();
+        let bad = Request::Sign {
+            group: g,
+            payload: b"nope".to_vec(),
+        }
+        .to_bytes();
         assert!(handle_message(&mut s, &mut rng, &APP, Some(&app()), &bad).is_err());
         assert!(handle_message(&mut s, &mut rng, &APP, Some(&app()), b"\xff\xff").is_err());
     }
@@ -169,15 +195,31 @@ mod tests {
     fn export_carries_keys_and_is_gated() {
         let mut s = MapStore::default();
         let mut rng = |n: usize| vec![9u8; n];
-        let g = GroupParams { owner: Vk([1; 32]), nonce: [1; 16] }.to_bytes().to_vec();
-        handle_message(&mut s, &mut rng, &APP, Some(&app()), &Request::CreateIdentity { group: g }.to_bytes())
-            .unwrap();
+        let g = GroupParams {
+            owner: Vk([1; 32]),
+            nonce: [1; 16],
+        }
+        .to_bytes()
+        .to_vec();
+        handle_message(
+            &mut s,
+            &mut rng,
+            &APP,
+            Some(&app()),
+            &Request::CreateIdentity { group: g }.to_bytes(),
+        )
+        .unwrap();
         s.0.insert(b"unrelated".to_vec(), vec![1]);
 
-        let export = Request::Export { source_generation: 1 }.to_bytes();
+        let export = Request::Export {
+            source_generation: 1,
+        }
+        .to_bytes();
         assert!(handle_message(&mut s, &mut rng, &APP, None, &export).is_err());
         let out = handle_message(&mut s, &mut rng, &APP, Some(&app()), &export).unwrap();
-        let OutboundDelegateMsg::ApplicationMessage(m) = &out[0] else { panic!() };
+        let OutboundDelegateMsg::ApplicationMessage(m) = &out[0] else {
+            panic!()
+        };
         let ex = freenet_migrate::ExportedSecrets::from_bytes(&m.payload).unwrap();
         assert_eq!(ex.source_generation, 1);
         let keys: Vec<_> = ex.secrets.iter().map(|(k, _)| k.clone()).collect();

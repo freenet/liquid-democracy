@@ -24,11 +24,16 @@ impl KeyFile {
     pub fn generate(name: &str) -> Result<KeyFile> {
         let name = name.trim();
         if name.is_empty() || name.len() > MAX_MEMBER_NAME {
-            return Err(anyhow!("the display name must be 1 to {MAX_MEMBER_NAME} bytes"));
+            return Err(anyhow!(
+                "the display name must be 1 to {MAX_MEMBER_NAME} bytes"
+            ));
         }
         let mut secret = [0u8; 32];
         rand::rngs::OsRng.fill_bytes(&mut secret);
-        Ok(KeyFile { name: name.to_string(), key: SigningKey::from_bytes(&secret) })
+        Ok(KeyFile {
+            name: name.to_string(),
+            key: SigningKey::from_bytes(&secret),
+        })
     }
 
     pub fn vk(&self) -> Vk {
@@ -49,10 +54,16 @@ impl KeyFile {
 
     pub fn from_json(s: &str) -> Result<KeyFile> {
         let j: KeyFileJson = serde_json::from_str(s).context("not a ldctl key file")?;
-        let bytes = bs58::decode(&j.secret).into_vec().context("the secret in the key file is damaged")?;
-        let secret: [u8; 32] =
-            bytes.try_into().map_err(|_| anyhow!("the secret in the key file is not 32 bytes"))?;
-        Ok(KeyFile { name: j.name, key: SigningKey::from_bytes(&secret) })
+        let bytes = bs58::decode(&j.secret)
+            .into_vec()
+            .context("the secret in the key file is damaged")?;
+        let secret: [u8; 32] = bytes
+            .try_into()
+            .map_err(|_| anyhow!("the secret in the key file is not 32 bytes"))?;
+        Ok(KeyFile {
+            name: j.name,
+            key: SigningKey::from_bytes(&secret),
+        })
     }
 
     pub fn load(path: &Path) -> Result<KeyFile> {
@@ -108,7 +119,10 @@ mod tests {
         let p = dir.join("k.json");
         let k = KeyFile::generate("Bob").unwrap();
         k.save_new(&p).unwrap();
-        assert_eq!(std::fs::metadata(&p).unwrap().permissions().mode() & 0o777, 0o600);
+        assert_eq!(
+            std::fs::metadata(&p).unwrap().permissions().mode() & 0o777,
+            0o600
+        );
         assert!(k.save_new(&p).is_err());
         assert_eq!(KeyFile::load(&p).unwrap().vk(), k.vk());
         std::fs::remove_dir_all(&dir).unwrap();

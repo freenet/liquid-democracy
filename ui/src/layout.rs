@@ -162,7 +162,11 @@ fn spacing(ring_r: f32, n: usize) -> f32 {
 fn ring_radius(n: usize, density: Density) -> f32 {
     let nice = (70.0 + 10.0 * n as f32).clamp(110.0, 180.0);
     // On a phone the labels are what limits the scale, so the ring is drawn tighter.
-    let nice = if density == Density::Narrow { nice * 0.8 } else { nice };
+    let nice = if density == Density::Narrow {
+        nice * 0.8
+    } else {
+        nice
+    };
     if n < 2 {
         return nice;
     }
@@ -235,7 +239,12 @@ fn label_for(name: &str, is_me: bool, density: Density) -> String {
 
 /// Compute the picture. `selected` is the proposal being shown, if any; `me`
 /// is this user's key, if known.
-pub fn compute(state: &GroupState, selected: Option<&ProposalId>, me: Option<&Vk>, density: Density) -> Layout {
+pub fn compute(
+    state: &GroupState,
+    selected: Option<&ProposalId>,
+    me: Option<&Vk>,
+    density: Density,
+) -> Layout {
     let order = ordered_members(state);
     let n = order.len();
     let ring_r = ring_radius(n, density);
@@ -292,7 +301,11 @@ pub fn compute(state: &GroupState, selected: Option<&ProposalId>, me: Option<&Vk
                         sub_label = Some(if narrow {
                             choice_word(*choice).to_string()
                         } else {
-                            format!("{} via {}", choice_word(*choice), shorten(&via, VIA_MAX_CHARS))
+                            format!(
+                                "{} via {}",
+                                choice_word(*choice),
+                                shorten(&via, VIA_MAX_CHARS)
+                            )
                         });
                         title = format!(
                             "{name} did not vote. Their vote goes to {via}, who voted {}.",
@@ -333,7 +346,11 @@ pub fn compute(state: &GroupState, selected: Option<&ProposalId>, me: Option<&Vk
         let (np, sp) = (density.name_px(), density.sub_px());
         let (name_y, sub_y) = if sin < -0.3 && anchor == Anchor::Middle {
             // Above the node: the name sits over the second line.
-            if has_sub { (ly - sp - 2.0, ly) } else { (ly, ly) }
+            if has_sub {
+                (ly - sp - 2.0, ly)
+            } else {
+                (ly, ly)
+            }
         } else if sin > 0.3 && anchor == Anchor::Middle {
             (ly + np * 0.8, ly + np * 0.8 + sp + 2.0)
         } else if has_sub {
@@ -365,9 +382,14 @@ pub fn compute(state: &GroupState, selected: Option<&ProposalId>, me: Option<&Vk
 
     let mut arrows = Vec::new();
     for from in &order {
-        let Some(to) = delegate_of(state, from) else { continue };
+        let Some(to) = delegate_of(state, from) else {
+            continue;
+        };
         let a = nodes.iter().find(|n| n.id == *from).expect("member node");
-        let b = nodes.iter().find(|n| n.id == to).expect("delegate is a member");
+        let b = nodes
+            .iter()
+            .find(|n| n.id == to)
+            .expect("delegate is a member");
         let from_name = &a.name;
         let to_name = &b.name;
 
@@ -411,16 +433,35 @@ pub fn compute(state: &GroupState, selected: Option<&ProposalId>, me: Option<&Vk
         } else {
             chord(a, b)
         };
-        arrows.push(ArrowLayout { from: *from, to, path, head, style, title });
+        arrows.push(ArrowLayout {
+            from: *from,
+            to,
+            path,
+            head,
+            style,
+            title,
+        });
     }
 
-    Layout { view_box, ring_r, name_px: density.name_px(), sub_px: density.sub_px(), nodes, arrows }
+    Layout {
+        view_box,
+        ring_r,
+        name_px: density.name_px(),
+        sub_px: density.sub_px(),
+        nodes,
+        arrows,
+    }
 }
 
 /// The smallest box holding every node and the room reserved for its labels.
 /// Uses the largest node radius and the longest second line, never the
 /// current ones, so it does not change with votes.
-fn fit_view_box(nodes: &[NodeLayout], ring_r: f32, r_limit: f32, density: Density) -> (f32, f32, f32, f32) {
+fn fit_view_box(
+    nodes: &[NodeLayout],
+    ring_r: f32,
+    r_limit: f32,
+    density: Density,
+) -> (f32, f32, f32, f32) {
     let (np, sp) = (density.name_px(), density.sub_px());
     let sub_w = text_w(density.sub_reserve_chars(), sp);
     let (mut x0, mut y0, mut x1, mut y1) = (f32::MAX, f32::MAX, f32::MIN, f32::MIN);
@@ -490,11 +531,17 @@ pub struct LegendItem {
 
 /// The legend for this picture: only what is drawn in it.
 pub fn legend(l: &Layout, proposal_shown: bool) -> Vec<LegendItem> {
-    let item = |swatch, text: &str| LegendItem { swatch, text: text.to_string() };
+    let item = |swatch, text: &str| LegendItem {
+        swatch,
+        text: text.to_string(),
+    };
     let mut out = Vec::new();
     if !proposal_shown {
         if !l.arrows.is_empty() {
-            out.push(item(Swatch::ArrowNeutral, "Arrow: lets that person vote for them"));
+            out.push(item(
+                Swatch::ArrowNeutral,
+                "Arrow: lets that person vote for them",
+            ));
         }
         return out;
     }
@@ -507,13 +554,22 @@ pub fn legend(l: &Layout, proposal_shown: bool) -> Vec<LegendItem> {
         out.push(item(Swatch::NodeDirectNo, "\u{2717} Voted No"));
     }
     if has_kind(NodeKind::CountedYes) {
-        out.push(item(Swatch::NodeCountedYes, "Didn't vote; counted as Yes through someone else"));
+        out.push(item(
+            Swatch::NodeCountedYes,
+            "Didn't vote; counted as Yes through someone else",
+        ));
     }
     if has_kind(NodeKind::CountedNo) {
-        out.push(item(Swatch::NodeCountedNo, "Didn't vote; counted as No through someone else"));
+        out.push(item(
+            Swatch::NodeCountedNo,
+            "Didn't vote; counted as No through someone else",
+        ));
     }
     if has_kind(NodeKind::NotCounted) {
-        out.push(item(Swatch::NodeNotCounted, "Not counted: no vote yet, or a loop"));
+        out.push(item(
+            Swatch::NodeNotCounted,
+            "Not counted: no vote yet, or a loop",
+        ));
     }
     out.push(item(Swatch::NodeOne, "No number: 1 vote"));
     let max_w = l.nodes.iter().map(|n| n.weight).max().unwrap_or(1);
@@ -530,10 +586,16 @@ pub fn legend(l: &Layout, proposal_shown: bool) -> Vec<LegendItem> {
         out.push(item(Swatch::ArrowNo, "Passes a vote on to a No"));
     }
     if has_arrow(ArrowStyle::Overridden) {
-        out.push(item(Swatch::ArrowOverridden, "Not used: they voted themselves"));
+        out.push(item(
+            Swatch::ArrowOverridden,
+            "Not used: they voted themselves",
+        ));
     }
     if has_arrow(ArrowStyle::Unresolved) {
-        out.push(item(Swatch::ArrowUnresolved, "Leads to someone who hasn't voted"));
+        out.push(item(
+            Swatch::ArrowUnresolved,
+            "Leads to someone who hasn't voted",
+        ));
     }
     if has_arrow(ArrowStyle::Cycle) {
         out.push(item(Swatch::ArrowCycle, "Part of a loop: not counted"));
@@ -567,15 +629,26 @@ fn chord(a: &NodeLayout, b: &NodeLayout) -> (String, String) {
     // Tangent at the tip points from the control point to the tip.
     let (tx, ty) = (-ex, -ey);
     let base = (tip.0 - tx * ARROW_HEAD_LEN, tip.1 - ty * ARROW_HEAD_LEN);
-    let path = format!("M {} Q {} {}", pt(start.0, start.1), pt(cx, cy), pt(base.0, base.1));
+    let path = format!(
+        "M {} Q {} {}",
+        pt(start.0, start.1),
+        pt(cx, cy),
+        pt(base.0, base.1)
+    );
     let head = head_polygon(tip, base, (tx, ty));
     (path, head)
 }
 
 fn head_polygon(tip: (f32, f32), base: (f32, f32), t: (f32, f32)) -> String {
     let (px, py) = (-t.1, t.0);
-    let l = (base.0 + px * ARROW_HEAD_HALF_WIDTH, base.1 + py * ARROW_HEAD_HALF_WIDTH);
-    let r = (base.0 - px * ARROW_HEAD_HALF_WIDTH, base.1 - py * ARROW_HEAD_HALF_WIDTH);
+    let l = (
+        base.0 + px * ARROW_HEAD_HALF_WIDTH,
+        base.1 + py * ARROW_HEAD_HALF_WIDTH,
+    );
+    let r = (
+        base.0 - px * ARROW_HEAD_HALF_WIDTH,
+        base.1 - py * ARROW_HEAD_HALF_WIDTH,
+    );
     format!("{} {} {}", pt(tip.0, tip.1), pt(l.0, l.1), pt(r.0, r.1))
 }
 
@@ -625,16 +698,26 @@ mod tests {
     /// Group owned by the first name; later names are admitted members.
     fn group(names: &[&str]) -> Fixture {
         let owner = sk(1);
-        let params = GroupParams { owner: Vk::from_signing_key(&owner), nonce: [9; 16] };
+        let params = GroupParams {
+            owner: Vk::from_signing_key(&owner),
+            nonce: [9; 16],
+        };
         let mut state = GroupState::create(&params, &owner, "Test group", names[0]);
         let mut keys = vec![owner.clone()];
         for (i, name) in names.iter().enumerate().skip(1) {
             let k = sk(1 + i as u8);
             let cert = MemberCert::create(&params, &owner, Vk::from_signing_key(&k), name);
-            assert_eq!(state.apply_delta(&params, &GroupState::delta_with_member(cert)), 0);
+            assert_eq!(
+                state.apply_delta(&params, &GroupState::delta_with_member(cert)),
+                0
+            );
             keys.push(k);
         }
-        Fixture { params, state, keys }
+        Fixture {
+            params,
+            state,
+            keys,
+        }
     }
 
     impl Fixture {
@@ -665,7 +748,10 @@ mod tests {
         l.nodes.iter().find(|n| n.name == name).unwrap()
     }
     fn arrow(l: &Layout, from: Vk, to: Vk) -> &ArrowLayout {
-        l.arrows.iter().find(|a| a.from == from && a.to == to).unwrap()
+        l.arrows
+            .iter()
+            .find(|a| a.from == from && a.to == to)
+            .unwrap()
     }
 
     /// Alice(0) -> Bob(1) -> Carol(2); Carol votes Yes, Dave(3) votes No.
@@ -692,17 +778,29 @@ mod tests {
         // First member at the top, then clockwise.
         assert!(l.nodes[0].cx.abs() < 0.01 && l.nodes[0].cy < 0.0);
         assert!(l.nodes[1].cx > 0.0);
-        let chord01 = ((l.nodes[0].cx - l.nodes[1].cx).powi(2) + (l.nodes[0].cy - l.nodes[1].cy).powi(2)).sqrt();
-        let chord12 = ((l.nodes[1].cx - l.nodes[2].cx).powi(2) + (l.nodes[1].cy - l.nodes[2].cy).powi(2)).sqrt();
+        let chord01 = ((l.nodes[0].cx - l.nodes[1].cx).powi(2)
+            + (l.nodes[0].cy - l.nodes[1].cy).powi(2))
+        .sqrt();
+        let chord12 = ((l.nodes[1].cx - l.nodes[2].cx).powi(2)
+            + (l.nodes[1].cy - l.nodes[2].cy).powi(2))
+        .sqrt();
         assert!((chord01 - chord12).abs() < 0.01);
     }
 
     #[test]
     fn positions_do_not_move_when_votes_delegations_or_selection_change() {
         let (mut f, p) = spec_scenario();
-        let positions = |l: &Layout| l.nodes.iter().map(|n| (n.id, n.cx, n.cy)).collect::<Vec<_>>();
+        let positions = |l: &Layout| {
+            l.nodes
+                .iter()
+                .map(|n| (n.id, n.cx, n.cy))
+                .collect::<Vec<_>>()
+        };
         let before = compute(&f.state, Some(&p), None, Density::Wide);
-        assert_eq!(positions(&before), positions(&compute(&f.state, None, None, Density::Wide)));
+        assert_eq!(
+            positions(&before),
+            positions(&compute(&f.state, None, None, Density::Wide))
+        );
         f.vote(0, p, Some(Choice::No), 2);
         f.delegate(3, Some(0), 1);
         f.delegate(1, None, 2);
@@ -718,22 +816,34 @@ mod tests {
         let l = compute(&f.state, None, None, Density::Wide);
         assert_eq!(l.arrows.len(), 2);
         assert!(l.arrows.iter().all(|a| a.style == ArrowStyle::Neutral));
-        assert!(l.nodes.iter().all(|n| n.kind == NodeKind::Plain && n.sub_label.is_none() && n.r == BASE_R));
+        assert!(l
+            .nodes
+            .iter()
+            .all(|n| n.kind == NodeKind::Plain && n.sub_label.is_none() && n.r == BASE_R));
     }
 
     #[test]
     fn a_counted_chain_is_solid_in_the_colour_of_its_vote() {
         let (f, p) = spec_scenario();
         let l = compute(&f.state, Some(&p), None, Density::Wide);
-        assert_eq!(arrow(&l, f.vk(0), f.vk(1)).style, ArrowStyle::Counted(Choice::Yes));
-        assert_eq!(arrow(&l, f.vk(1), f.vk(2)).style, ArrowStyle::Counted(Choice::Yes));
+        assert_eq!(
+            arrow(&l, f.vk(0), f.vk(1)).style,
+            ArrowStyle::Counted(Choice::Yes)
+        );
+        assert_eq!(
+            arrow(&l, f.vk(1), f.vk(2)).style,
+            ArrowStyle::Counted(Choice::Yes)
+        );
         assert_eq!(node(&l, "Carol").kind, NodeKind::DirectYes);
         assert_eq!(node(&l, "Dave").kind, NodeKind::DirectNo);
         assert_eq!(node(&l, "Alice").kind, NodeKind::CountedYes);
         assert_eq!(node(&l, "Bob").kind, NodeKind::CountedYes);
         assert_eq!(node(&l, "Carol").sub_label.as_deref(), Some("\u{2713} Yes"));
         assert_eq!(node(&l, "Dave").sub_label.as_deref(), Some("\u{2717} No"));
-        assert_eq!(node(&l, "Alice").sub_label.as_deref(), Some("Yes via Carol"));
+        assert_eq!(
+            node(&l, "Alice").sub_label.as_deref(),
+            Some("Yes via Carol")
+        );
     }
 
     #[test]
@@ -760,7 +870,10 @@ mod tests {
         assert_eq!(a.style, ArrowStyle::Overridden);
         assert!(a.title.contains("Alice voted directly"));
         // The rest of the chain still carries Bob's (Yes) vote.
-        assert_eq!(arrow(&l, f.vk(1), f.vk(2)).style, ArrowStyle::Counted(Choice::Yes));
+        assert_eq!(
+            arrow(&l, f.vk(1), f.vk(2)).style,
+            ArrowStyle::Counted(Choice::Yes)
+        );
         assert_eq!(node(&l, "Alice").kind, NodeKind::DirectNo);
         let t = tally(&f.state, &p);
         assert_eq!((t.yes, t.no), (2, 2));
@@ -772,7 +885,10 @@ mod tests {
         f.vote(0, p, Some(Choice::No), 5);
         f.vote(0, p, None, 6);
         let l = compute(&f.state, Some(&p), None, Density::Wide);
-        assert_eq!(arrow(&l, f.vk(0), f.vk(1)).style, ArrowStyle::Counted(Choice::Yes));
+        assert_eq!(
+            arrow(&l, f.vk(0), f.vk(1)).style,
+            ArrowStyle::Counted(Choice::Yes)
+        );
     }
 
     #[test]
@@ -787,7 +903,10 @@ mod tests {
         assert_eq!(node(&l, "Alice").kind, NodeKind::NotCounted);
         assert_eq!(node(&l, "Alice").sub_label.as_deref(), Some("loop"));
         // The two arrows of a pair do not lie on top of each other.
-        assert_ne!(arrow(&l, f.vk(0), f.vk(1)).path, arrow(&l, f.vk(1), f.vk(0)).path);
+        assert_ne!(
+            arrow(&l, f.vk(0), f.vk(1)).path,
+            arrow(&l, f.vk(1), f.vk(0)).path
+        );
     }
 
     #[test]
@@ -922,7 +1041,10 @@ mod tests {
         let shown = compute(&f.state, Some(&p), Some(&f.vk(0)), Density::Wide);
         assert_eq!(none.view_box, shown.view_box);
         f.vote(0, p, Some(Choice::No), 5);
-        assert_eq!(shown.view_box, compute(&f.state, Some(&p), Some(&f.vk(0)), Density::Wide).view_box);
+        assert_eq!(
+            shown.view_box,
+            compute(&f.state, Some(&p), Some(&f.vk(0)), Density::Wide).view_box
+        );
         // Labels stay inside: a left-anchored label ends within the box.
         let (x0, y0, w, h) = shown.view_box;
         for nd in &shown.nodes {
@@ -932,7 +1054,9 @@ mod tests {
             match nd.anchor {
                 Anchor::Start => assert!(nd.label_x + est <= x0 + w),
                 Anchor::End => assert!(nd.label_x - est >= x0),
-                Anchor::Middle => assert!(nd.label_x - est / 2.0 >= x0 && nd.label_x + est / 2.0 <= x0 + w),
+                Anchor::Middle => {
+                    assert!(nd.label_x - est / 2.0 >= x0 && nd.label_x + est / 2.0 <= x0 + w)
+                }
             }
         }
     }
@@ -943,7 +1067,10 @@ mod tests {
         let wide = compute(&f.state, None, Some(&f.vk(1)), Density::Wide);
         let narrow = compute(&f.state, None, Some(&f.vk(1)), Density::Narrow);
         assert!(narrow.name_px > wide.name_px);
-        assert!(narrow.nodes.iter().all(|n| n.label.chars().count() <= NAME_MAX_CHARS_NARROW));
+        assert!(narrow
+            .nodes
+            .iter()
+            .all(|n| n.label.chars().count() <= NAME_MAX_CHARS_NARROW));
         assert_eq!(node(&narrow, "Bob").label, "You");
         assert_eq!(node(&wide, "Bob").label, "Bob (you)");
     }
@@ -953,11 +1080,17 @@ mod tests {
         let (mut f, p) = spec_scenario();
         f.vote(0, p, Some(Choice::No), 5);
         let l = compute(&f.state, Some(&p), None, Density::Wide);
-        assert_eq!(node(&l, "Alice").sub_label.as_deref(), Some("\u{2717} No (own vote)"));
+        assert_eq!(
+            node(&l, "Alice").sub_label.as_deref(),
+            Some("\u{2717} No (own vote)")
+        );
         // Dave voted without a delegation: no note.
         assert_eq!(node(&l, "Dave").sub_label.as_deref(), Some("\u{2717} No"));
         let narrow = compute(&f.state, Some(&p), None, Density::Narrow);
-        assert_eq!(node(&narrow, "Alice").sub_label.as_deref(), Some("\u{2717} No (own)"));
+        assert_eq!(
+            node(&narrow, "Alice").sub_label.as_deref(),
+            Some("\u{2717} No (own)")
+        );
 
         let mut g = group(&["Alice", "Bob", "Carol"]);
         let q = g.propose(2);
@@ -970,7 +1103,12 @@ mod tests {
 
     #[test]
     fn the_legend_lists_only_what_is_drawn() {
-        let kinds = |l: &Layout, shown: bool| legend(l, shown).into_iter().map(|i| i.swatch).collect::<Vec<_>>();
+        let kinds = |l: &Layout, shown: bool| {
+            legend(l, shown)
+                .into_iter()
+                .map(|i| i.swatch)
+                .collect::<Vec<_>>()
+        };
         let (f, p) = spec_scenario();
         // Without a proposal: just the arrow.
         let none = compute(&f.state, None, None, Density::Wide);
@@ -1004,7 +1142,9 @@ mod tests {
         let (mut f, p) = spec_scenario();
         f.vote(0, p, Some(Choice::No), 5);
         let l = compute(&f.state, Some(&p), None, Density::Wide);
-        assert!(legend(&l, true).iter().any(|i| i.swatch == Swatch::ArrowOverridden));
+        assert!(legend(&l, true)
+            .iter()
+            .any(|i| i.swatch == Swatch::ArrowOverridden));
         let mut g = group(&["Alice", "Bob", "Carol"]);
         let q = g.propose(2);
         g.delegate(0, Some(1), 1);

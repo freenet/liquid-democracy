@@ -18,5 +18,7 @@ fn main() {
 
 #[cfg(not(target_arch = "wasm32"))]
 fn main() {
-    eprintln!("ld-ui is a browser app: build it with `dx build` (see scripts/publish-ui-local.sh).");
+    eprintln!(
+        "ld-ui is a browser app: build it with `dx build` (see scripts/publish-ui-local.sh)."
+    );
 }

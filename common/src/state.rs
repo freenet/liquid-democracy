@@ -76,7 +76,11 @@ impl GroupState {
         group_name: &str,
         owner_name: &str,
     ) -> GroupState {
-        assert_eq!(Vk::from_signing_key(owner), params.owner, "owner key must match parameters");
+        assert_eq!(
+            Vk::from_signing_key(owner),
+            params.owner,
+            "owner key must match parameters"
+        );
         let mut s = GroupState {
             meta: SignedMeta::create(params, owner, group_name),
             members: BTreeMap::new(),
@@ -157,7 +161,10 @@ impl GroupState {
         self.proposals.retain(|_, p| members.contains(&p.author));
         let mut by_author: BTreeMap<Vk, Vec<(u64, ProposalId)>> = BTreeMap::new();
         for (id, p) in &self.proposals {
-            by_author.entry(p.author).or_default().push((p.created, *id));
+            by_author
+                .entry(p.author)
+                .or_default()
+                .push((p.created, *id));
         }
         for list in by_author.values_mut() {
             if list.len() > MAX_PROPOSALS_PER_AUTHOR {
@@ -204,9 +211,11 @@ impl GroupState {
         let mut canon = s.clone();
         canon.canonicalize();
         if canon != s {
-            return Err("state holds records the merge would drop (non-member author, \
+            return Err(
+                "state holds records the merge would drop (non-member author, \
                         missing proposal, or over the per-author proposal cap)"
-                .into());
+                    .into(),
+            );
         }
 
         // Signatures, and proposal ids (which hash the same bytes).
@@ -215,7 +224,10 @@ impl GroupState {
         }
         for c in s.members.values() {
             if !c.verify(params) {
-                return Err(format!("member certificate for {} is invalid", c.member.short()));
+                return Err(format!(
+                    "member certificate for {} is invalid",
+                    c.member.short()
+                ));
             }
         }
         for (id, p) in &s.proposals {
@@ -312,7 +324,10 @@ impl GroupState {
             if !seen.insert(digest(b'v', v)) {
                 continue;
             }
-            if self.is_member(&v.voter) && self.proposals.contains_key(&v.proposal) && v.verify(params) {
+            if self.is_member(&v.voter)
+                && self.proposals.contains_key(&v.proposal)
+                && v.verify(params)
+            {
                 self.insert_vote(v.clone());
             } else {
                 skipped += 1;
@@ -364,10 +379,30 @@ impl GroupState {
         if !have.contains(&digest(b'm', &self.meta)) {
             d.meta = Some(self.meta.clone());
         }
-        d.members = self.members.values().filter(|r| !have.contains(&digest(b'c', *r))).cloned().collect();
-        d.proposals = self.proposals.values().filter(|r| !have.contains(&digest(b'p', *r))).cloned().collect();
-        d.delegations = self.delegations.values().filter(|r| !have.contains(&digest(b'd', *r))).cloned().collect();
-        d.votes = self.votes.values().filter(|r| !have.contains(&digest(b'v', *r))).cloned().collect();
+        d.members = self
+            .members
+            .values()
+            .filter(|r| !have.contains(&digest(b'c', *r)))
+            .cloned()
+            .collect();
+        d.proposals = self
+            .proposals
+            .values()
+            .filter(|r| !have.contains(&digest(b'p', *r)))
+            .cloned()
+            .collect();
+        d.delegations = self
+            .delegations
+            .values()
+            .filter(|r| !have.contains(&digest(b'd', *r)))
+            .cloned()
+            .collect();
+        d.votes = self
+            .votes
+            .values()
+            .filter(|r| !have.contains(&digest(b'v', *r)))
+            .cloned()
+            .collect();
         Ok(d)
     }
 
@@ -378,15 +413,26 @@ impl GroupState {
     }
 
     pub fn delta_with_member(cert: MemberCert) -> GroupDelta {
-        GroupDelta { members: vec![cert], ..Default::default() }
+        GroupDelta {
+            members: vec![cert],
+            ..Default::default()
+        }
     }
 
     pub fn delta_with_proposal(&self, p: Proposal) -> GroupDelta {
-        GroupDelta { members: self.author_cert(&p.author), proposals: vec![p], ..Default::default() }
+        GroupDelta {
+            members: self.author_cert(&p.author),
+            proposals: vec![p],
+            ..Default::default()
+        }
     }
 
     pub fn delta_with_delegation(&self, d: Delegation) -> GroupDelta {
-        GroupDelta { members: self.author_cert(&d.delegator), delegations: vec![d], ..Default::default() }
+        GroupDelta {
+            members: self.author_cert(&d.delegator),
+            delegations: vec![d],
+            ..Default::default()
+        }
     }
 
     /// Carries the voter's certificate, the proposal, and the proposal

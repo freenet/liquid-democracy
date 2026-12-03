@@ -30,7 +30,12 @@ pub fn find_member(state: &GroupState, query: &str) -> Result<Vk, String> {
         .map(|(k, _)| *k)
         .collect();
     let by_prefix: Vec<Vk> = if q.len() >= 4 {
-        state.members.keys().filter(|k| k.to_base58().starts_with(q)).copied().collect()
+        state
+            .members
+            .keys()
+            .filter(|k| k.to_base58().starts_with(q))
+            .copied()
+            .collect()
     } else {
         Vec::new()
     };
@@ -49,7 +54,10 @@ pub fn find_member(state: &GroupState, query: &str) -> Result<Vk, String> {
         _ => {}
     }
     let all: Vec<Vk> = state.members.keys().copied().collect();
-    Err(format!("no member '{q}'. Members: {}", describe_members(state, &all)))
+    Err(format!(
+        "no member '{q}'. Members: {}",
+        describe_members(state, &all)
+    ))
 }
 
 /// Find a proposal by full base58 id, else by case-insensitive title prefix or
@@ -78,7 +86,12 @@ pub fn find_proposal(state: &GroupState, query: &str) -> Result<ProposalId, Stri
         .map(|(i, _)| *i)
         .collect();
     let by_id: Vec<ProposalId> = if q.len() >= 6 {
-        state.proposals.keys().filter(|i| i.to_base58().starts_with(q)).copied().collect()
+        state
+            .proposals
+            .keys()
+            .filter(|i| i.to_base58().starts_with(q))
+            .copied()
+            .collect()
     } else {
         Vec::new()
     };
@@ -89,13 +102,18 @@ pub fn find_proposal(state: &GroupState, query: &str) -> Result<ProposalId, Stri
     match both.len() {
         1 => return Ok(both[0]),
         n if n > 1 => {
-            return Err(format!("'{q}' matches {n} proposals: {}. Use the full proposal id.", describe(&both)))
+            return Err(format!(
+                "'{q}' matches {n} proposals: {}. Use the full proposal id.",
+                describe(&both)
+            ))
         }
         _ => {}
     }
     let all: Vec<ProposalId> = state.proposals.keys().copied().collect();
     if all.is_empty() {
-        Err(format!("no proposal '{q}': this group has no proposals yet"))
+        Err(format!(
+            "no proposal '{q}': this group has no proposals yet"
+        ))
     } else {
         Err(format!("no proposal '{q}'. Proposals: {}", describe(&all)))
     }
@@ -135,7 +153,10 @@ pub(crate) mod testutil {
     }
 
     pub fn params() -> GroupParams {
-        GroupParams { owner: Vk::from_signing_key(&sk(1)), nonce: [9; 16] }
+        GroupParams {
+            owner: Vk::from_signing_key(&sk(1)),
+            nonce: [9; 16],
+        }
     }
 
     /// Owner Carol (key 1), members Alice (2), Bob (3), a second "bob" (4).
@@ -150,7 +171,10 @@ pub(crate) mod testutil {
             let c = ld_common::MemberCert::create(&p, &sk(1), Vk::from_signing_key(&sk(4)), "bob");
             s.members.insert(c.member, c);
         }
-        for (i, t) in ["Plant fruit trees", "Plant flowers", "Repair the fence"].iter().enumerate() {
+        for (i, t) in ["Plant fruit trees", "Plant flowers", "Repair the fence"]
+            .iter()
+            .enumerate()
+        {
             let pr = Proposal::create(&p, &sk(2), 1000 + i as u64, t, "");
             s.proposals.insert(pr.id(&p), pr);
         }
@@ -166,8 +190,14 @@ mod tests {
     #[test]
     fn member_by_name_is_case_insensitive() {
         let s = state(false);
-        assert_eq!(find_member(&s, "alice").unwrap(), Vk::from_signing_key(&sk(2)));
-        assert_eq!(find_member(&s, " CAROL ").unwrap(), Vk::from_signing_key(&sk(1)));
+        assert_eq!(
+            find_member(&s, "alice").unwrap(),
+            Vk::from_signing_key(&sk(2))
+        );
+        assert_eq!(
+            find_member(&s, " CAROL ").unwrap(),
+            Vk::from_signing_key(&sk(1))
+        );
     }
 
     #[test]
@@ -187,7 +217,9 @@ mod tests {
         assert_eq!(find_member(&s, &k.to_base58()).unwrap(), k);
         assert_eq!(find_member(&s, &k.to_base58()[..10]).unwrap(), k);
         let stranger = Vk::from_signing_key(&sk(50));
-        assert!(find_member(&s, &stranger.to_base58()).unwrap_err().contains("not a member"));
+        assert!(find_member(&s, &stranger.to_base58())
+            .unwrap_err()
+            .contains("not a member"));
         assert!(find_member(&s, "Zed").unwrap_err().contains("no member"));
         assert!(find_member(&s, "").is_err());
     }
@@ -198,15 +230,25 @@ mod tests {
         let by_title = find_proposal(&s, "plant fruit").unwrap();
         assert_eq!(s.proposals[&by_title].title, "Plant fruit trees");
         assert_eq!(find_proposal(&s, &by_title.to_base58()).unwrap(), by_title);
-        assert_eq!(find_proposal(&s, &by_title.to_base58()[..8]).unwrap(), by_title);
-        assert_eq!(s.proposals[&find_proposal(&s, "Repair").unwrap()].title, "Repair the fence");
+        assert_eq!(
+            find_proposal(&s, &by_title.to_base58()[..8]).unwrap(),
+            by_title
+        );
+        assert_eq!(
+            s.proposals[&find_proposal(&s, "Repair").unwrap()].title,
+            "Repair the fence"
+        );
     }
 
     #[test]
     fn ambiguous_or_missing_proposal_is_refused() {
         let s = state(false);
-        assert!(find_proposal(&s, "Plant").unwrap_err().contains("matches 2"));
-        assert!(find_proposal(&s, "Nothing").unwrap_err().contains("no proposal"));
+        assert!(find_proposal(&s, "Plant")
+            .unwrap_err()
+            .contains("matches 2"));
+        assert!(find_proposal(&s, "Nothing")
+            .unwrap_err()
+            .contains("no proposal"));
     }
 
     #[test]
@@ -217,14 +259,19 @@ mod tests {
         let prefix = target.to_base58()[..8].to_string();
         let fake = ld_common::Proposal::create(&p, &sk(3), 5000, &prefix, "");
         s.proposals.insert(fake.id(&p), fake);
-        assert!(find_proposal(&s, &prefix).unwrap_err().contains("matches 2"));
+        assert!(find_proposal(&s, &prefix)
+            .unwrap_err()
+            .contains("matches 2"));
         assert_eq!(find_proposal(&s, &target.to_base58()).unwrap(), target);
 
         let bob = Vk::from_signing_key(&sk(3));
         let bob_prefix = bob.to_base58()[..6].to_string();
-        let c = ld_common::MemberCert::create(&p, &sk(1), Vk::from_signing_key(&sk(5)), &bob_prefix);
+        let c =
+            ld_common::MemberCert::create(&p, &sk(1), Vk::from_signing_key(&sk(5)), &bob_prefix);
         s.members.insert(c.member, c);
-        assert!(find_member(&s, &bob_prefix).unwrap_err().contains("ambiguous"));
+        assert!(find_member(&s, &bob_prefix)
+            .unwrap_err()
+            .contains("ambiguous"));
         assert_eq!(find_member(&s, &bob.to_base58()).unwrap(), bob);
     }
 
@@ -235,6 +282,9 @@ mod tests {
         assert_eq!(parse_vote("withdraw").unwrap(), VoteArg::Withdraw);
         assert!(parse_vote("maybe").is_err());
         assert_eq!(parse_delegate_target(&s, "none").unwrap(), None);
-        assert_eq!(parse_delegate_target(&s, "bob").unwrap(), Some(Vk::from_signing_key(&sk(3))));
+        assert_eq!(
+            parse_delegate_target(&s, "bob").unwrap(),
+            Some(Vk::from_signing_key(&sk(3)))
+        );
     }
 }

@@ -8,8 +8,8 @@
 //   LD_E2E_LINK         demo mode: the group link printed by scripts/demo.sh
 //   SHOTS               directory for screenshots (none are taken if unset)
 //   PLAYWRIGHT_DIR      a directory whose node_modules has `playwright` and a
-//                       downloaded chromium (default: the playwright-skill,
-//                       ~/.claude/skills/playwright-skill; `npx playwright install
+//                       downloaded chromium (default:
+//                       ~/.cache/ld-playwright; `npx playwright install
 //                       chromium` there if the browser is missing)
 //
 // (The identity delegate lives in the node, so every browser on one node shares that node's identities.)
@@ -30,7 +30,7 @@ import path from 'node:path';
 
 const HOME = process.env.HOME;
 function loadPlaywright() {
-  const dirs = [process.env.PLAYWRIGHT_DIR, `${HOME}/.claude/skills/playwright-skill`, `${HOME}/.claude-main/skills/playwright-skill`].filter(Boolean);
+  const dirs = [process.env.PLAYWRIGHT_DIR, `${HOME}/.cache/ld-playwright`].filter(Boolean);
   for (const d of dirs) {
     try {
       return createRequire(path.join(d, 'package.json'))('playwright');

@@ -21,7 +21,8 @@ pub const TAG_VOTE: &[u8] = b"ld1:vote\0";
 /// Every tag a member or owner is ever asked to sign. The identity delegate
 /// refuses to sign anything that does not start with one of these followed by
 /// the group's parameter bytes.
-pub const SIGNABLE_TAGS: [&[u8]; 5] = [TAG_META, TAG_MEMBER, TAG_PROPOSAL, TAG_DELEGATION, TAG_VOTE];
+pub const SIGNABLE_TAGS: [&[u8]; 5] =
+    [TAG_META, TAG_MEMBER, TAG_PROPOSAL, TAG_DELEGATION, TAG_VOTE];
 
 /// Size limits, in UTF-8 bytes.
 pub const MAX_GROUP_NAME: usize = 80;
@@ -67,7 +68,12 @@ macro_rules! byte_array {
 
         impl fmt::Debug for $name {
             fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
-                write!(f, "{}({})", stringify!($name), bs58::encode(&self.0[..6]).into_string())
+                write!(
+                    f,
+                    "{}({})",
+                    stringify!($name),
+                    bs58::encode(&self.0[..6]).into_string()
+                )
             }
         }
     };
@@ -85,7 +91,9 @@ impl Vk {
         bs58::encode(&self.0).into_string()
     }
     pub fn from_base58(s: &str) -> Result<Vk, String> {
-        let b = bs58::decode(s.trim()).into_vec().map_err(|e| format!("bad key: {e}"))?;
+        let b = bs58::decode(s.trim())
+            .into_vec()
+            .map_err(|e| format!("bad key: {e}"))?;
         let arr: [u8; 32] = b.try_into().map_err(|_| "a key is 32 bytes".to_string())?;
         Ok(Vk(arr))
     }
@@ -100,8 +108,12 @@ impl ProposalId {
         bs58::encode(&self.0).into_string()
     }
     pub fn from_base58(s: &str) -> Result<ProposalId, String> {
-        let b = bs58::decode(s.trim()).into_vec().map_err(|e| format!("bad proposal id: {e}"))?;
-        let arr: [u8; 32] = b.try_into().map_err(|_| "a proposal id is 32 bytes".to_string())?;
+        let b = bs58::decode(s.trim())
+            .into_vec()
+            .map_err(|e| format!("bad proposal id: {e}"))?;
+        let arr: [u8; 32] = b
+            .try_into()
+            .map_err(|_| "a proposal id is 32 bytes".to_string())?;
         Ok(ProposalId(arr))
     }
 }
@@ -112,7 +124,8 @@ pub fn verify(signer: &Vk, msg: &[u8], sig: &Sig) -> bool {
     let Ok(vk) = VerifyingKey::from_bytes(&signer.0) else {
         return false;
     };
-    vk.verify_strict(msg, &Signature::from_bytes(&sig.0)).is_ok()
+    vk.verify_strict(msg, &Signature::from_bytes(&sig.0))
+        .is_ok()
 }
 
 pub fn sign(sk: &SigningKey, msg: &[u8]) -> Sig {
@@ -140,13 +153,20 @@ impl GroupParams {
 
     pub fn from_bytes(b: &[u8]) -> Result<Self, String> {
         if b.len() != Self::LEN {
-            return Err(format!("group parameters must be {} bytes, got {}", Self::LEN, b.len()));
+            return Err(format!(
+                "group parameters must be {} bytes, got {}",
+                Self::LEN,
+                b.len()
+            ));
         }
         let mut owner = [0u8; 32];
         owner.copy_from_slice(&b[..32]);
         let mut nonce = [0u8; 16];
         nonce.copy_from_slice(&b[32..]);
-        Ok(GroupParams { owner: Vk(owner), nonce })
+        Ok(GroupParams {
+            owner: Vk(owner),
+            nonce,
+        })
     }
 
     pub fn to_link(&self) -> String {
@@ -154,7 +174,9 @@ impl GroupParams {
     }
 
     pub fn from_link(s: &str) -> Result<Self, String> {
-        let bytes = bs58::decode(s.trim()).into_vec().map_err(|e| format!("bad group link: {e}"))?;
+        let bytes = bs58::decode(s.trim())
+            .into_vec()
+            .map_err(|e| format!("bad group link: {e}"))?;
         Self::from_bytes(&bytes)
     }
 }
@@ -219,7 +241,9 @@ fn is_bidi_control(c: char) -> bool {
 
 /// A name or title: not blank, within `max` bytes, no control or bidi characters.
 pub fn valid_line(s: &str, max: usize) -> bool {
-    !s.trim().is_empty() && s.len() <= max && !s.chars().any(|c| c.is_control() || is_bidi_control(c))
+    !s.trim().is_empty()
+        && s.len() <= max
+        && !s.chars().any(|c| c.is_control() || is_bidi_control(c))
 }
 
 /// A description: within `max` bytes; newlines and tabs allowed, no other
@@ -233,7 +257,9 @@ pub fn valid_text(s: &str, max: usize) -> bool {
 
 /// True if `vk` is a usable Ed25519 public key (a valid point, not of small order).
 pub fn is_valid_key(vk: &Vk) -> bool {
-    VerifyingKey::from_bytes(&vk.0).map(|k| !k.is_weak()).unwrap_or(false)
+    VerifyingKey::from_bytes(&vk.0)
+        .map(|k| !k.is_weak())
+        .unwrap_or(false)
 }
 
 /// The vote a member casts directly.
@@ -266,11 +292,18 @@ impl SignedMeta {
     }
     pub fn verify(&self, params: &GroupParams) -> bool {
         valid_line(&self.name, MAX_GROUP_NAME)
-            && verify(&params.owner, &Self::signing_bytes(params, &self.name), &self.sig)
+            && verify(
+                &params.owner,
+                &Self::signing_bytes(params, &self.name),
+                &self.sig,
+            )
     }
     pub fn create(params: &GroupParams, owner: &SigningKey, name: &str) -> Self {
         let sig = sign(owner, &Self::signing_bytes(params, name));
-        SignedMeta { name: name.to_string(), sig }
+        SignedMeta {
+            name: name.to_string(),
+            sig,
+        }
     }
 }
 
@@ -292,11 +325,19 @@ impl MemberCert {
     pub fn verify(&self, params: &GroupParams) -> bool {
         valid_line(&self.name, MAX_MEMBER_NAME)
             && is_valid_key(&self.member)
-            && verify(&params.owner, &Self::signing_bytes(params, &self.member, &self.name), &self.sig)
+            && verify(
+                &params.owner,
+                &Self::signing_bytes(params, &self.member, &self.name),
+                &self.sig,
+            )
     }
     pub fn create(params: &GroupParams, owner: &SigningKey, member: Vk, name: &str) -> Self {
         let sig = sign(owner, &Self::signing_bytes(params, &member, name));
-        MemberCert { member, name: name.to_string(), sig }
+        MemberCert {
+            member,
+            name: name.to_string(),
+            sig,
+        }
     }
 }
 
@@ -314,7 +355,13 @@ pub struct Proposal {
 }
 
 impl Proposal {
-    pub fn signing_bytes(params: &GroupParams, author: &Vk, created: u64, title: &str, body: &str) -> Vec<u8> {
+    pub fn signing_bytes(
+        params: &GroupParams,
+        author: &Vk,
+        created: u64,
+        title: &str,
+        body: &str,
+    ) -> Vec<u8> {
         let mut b = header(TAG_PROPOSAL, params);
         b.extend_from_slice(&author.0);
         b.extend_from_slice(&created.to_le_bytes());
@@ -325,7 +372,13 @@ impl Proposal {
     /// The one function that decides a proposal's identity: BLAKE3 of every
     /// signed field.
     pub fn id(&self, params: &GroupParams) -> ProposalId {
-        Self::id_of(&Self::signing_bytes(params, &self.author, self.created, &self.title, &self.body))
+        Self::id_of(&Self::signing_bytes(
+            params,
+            &self.author,
+            self.created,
+            &self.title,
+            &self.body,
+        ))
     }
     pub fn id_of(signing_bytes: &[u8]) -> ProposalId {
         ProposalId(*blake3::hash(signing_bytes).as_bytes())
@@ -339,10 +392,25 @@ impl Proposal {
                 &self.sig,
             )
     }
-    pub fn create(params: &GroupParams, author: &SigningKey, created: u64, title: &str, body: &str) -> Self {
+    pub fn create(
+        params: &GroupParams,
+        author: &SigningKey,
+        created: u64,
+        title: &str,
+        body: &str,
+    ) -> Self {
         let a = Vk::from_signing_key(author);
-        let sig = sign(author, &Self::signing_bytes(params, &a, created, title, body));
-        Proposal { author: a, created, title: title.to_string(), body: body.to_string(), sig }
+        let sig = sign(
+            author,
+            &Self::signing_bytes(params, &a, created, title, body),
+        );
+        Proposal {
+            author: a,
+            created,
+            title: title.to_string(),
+            body: body.to_string(),
+            sig,
+        }
     }
 }
 
@@ -357,7 +425,12 @@ pub struct Delegation {
 }
 
 impl Delegation {
-    pub fn signing_bytes(params: &GroupParams, delegator: &Vk, seq: u64, target: Option<&Vk>) -> Vec<u8> {
+    pub fn signing_bytes(
+        params: &GroupParams,
+        delegator: &Vk,
+        seq: u64,
+        target: Option<&Vk>,
+    ) -> Vec<u8> {
         let mut b = header(TAG_DELEGATION, params);
         b.extend_from_slice(&delegator.0);
         b.extend_from_slice(&seq.to_le_bytes());
@@ -380,7 +453,12 @@ impl Delegation {
     pub fn create(params: &GroupParams, sk: &SigningKey, seq: u64, target: Option<Vk>) -> Self {
         let d = Vk::from_signing_key(sk);
         let sig = sign(sk, &Self::signing_bytes(params, &d, seq, target.as_ref()));
-        Delegation { delegator: d, seq, target, sig }
+        Delegation {
+            delegator: d,
+            seq,
+            target,
+            sig,
+        }
     }
     /// Ranking for last-writer-wins: higher wins.
     pub fn rank(&self) -> (u64, Sig) {
@@ -422,10 +500,22 @@ impl Vote {
             &self.sig,
         )
     }
-    pub fn create(params: &GroupParams, sk: &SigningKey, proposal: ProposalId, seq: u64, choice: Option<Choice>) -> Self {
+    pub fn create(
+        params: &GroupParams,
+        sk: &SigningKey,
+        proposal: ProposalId,
+        seq: u64,
+        choice: Option<Choice>,
+    ) -> Self {
         let v = Vk::from_signing_key(sk);
         let sig = sign(sk, &Self::signing_bytes(params, &v, &proposal, seq, choice));
-        Vote { voter: v, proposal, seq, choice, sig }
+        Vote {
+            voter: v,
+            proposal,
+            seq,
+            choice,
+            sig,
+        }
     }
     pub fn rank(&self) -> (u64, Sig) {
         (self.seq, self.sig)

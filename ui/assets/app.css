@@ -15,7 +15,6 @@ html, body { margin: 0; background: var(--fn-canvas); }
 .ld-page { flex: 1; width: 100%; max-width: var(--fn-content-width); margin: 0 auto; padding: var(--fn-space-6); box-sizing: border-box; }
 .ld-footer { padding: var(--fn-space-4) var(--fn-space-6); border-top: 1px solid var(--fn-border); color: var(--fn-muted); font-size: var(--fn-size-sm); }
 .ld-footer p { margin: var(--fn-space-1) 0; }
-.ld-todo { font-style: italic; }
 .ld-stack { display: flex; flex-direction: column; gap: var(--fn-space-4); }
 .ld-stack > * { margin-top: 0; margin-bottom: 0; }
 .ld-app h1, .ld-app h2 { margin: 0; }

@@ -52,9 +52,16 @@ fn require_member(state: &GroupState, key: &KeyFile) -> Result<(), String> {
     }
 }
 
-pub fn admit(params: &GroupParams, state: &GroupState, owner: &KeyFile, code: &str) -> Result<Write, String> {
+pub fn admit(
+    params: &GroupParams,
+    state: &GroupState,
+    owner: &KeyFile,
+    code: &str,
+) -> Result<Write, String> {
     if owner.vk() != params.owner {
-        return Err("only the group owner can admit members, and this key is not the owner's".into());
+        return Err(
+            "only the group owner can admit members, and this key is not the owner's".into(),
+        );
     }
     let jc = JoinCode::decode(code)?;
     if !jc.fits(params) {
@@ -63,7 +70,10 @@ pub fn admit(params: &GroupParams, state: &GroupState, owner: &KeyFile, code: &s
     // Refuse any key that already has a certificate: a second cert for the same
     // key with another name would let whoever sent the code rename that member.
     if let Some(existing) = state.members.get(&jc.member) {
-        return Err(format!("that key is already a member, as {}", existing.name));
+        return Err(format!(
+            "that key is already a member, as {}",
+            existing.name
+        ));
     }
     let cert = MemberCert::create(params, &owner.key, jc.member, &jc.name);
     Ok(Write {
@@ -89,7 +99,11 @@ pub fn delegate(
         Some(t) => format!("{} now delegates to {}", key.name, state.members[&t].name),
         None => format!("{} no longer delegates", key.name),
     };
-    Ok(Write { confirm: Confirm::Delegation(Box::new(d.clone())), delta: state.delta_with_delegation(d), done })
+    Ok(Write {
+        confirm: Confirm::Delegation(Box::new(d.clone())),
+        delta: state.delta_with_delegation(d),
+        done,
+    })
 }
 
 pub fn propose(
@@ -152,12 +166,15 @@ pub fn vote(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::lookup::testutil::*;
     use crate::lookup::find_proposal;
+    use crate::lookup::testutil::*;
     use ld_common::tally;
 
     fn kf(n: u8, name: &str) -> KeyFile {
-        KeyFile { name: name.into(), key: sk(n) }
+        KeyFile {
+            name: name.into(),
+            key: sk(n),
+        }
     }
 
     /// Apply a write to a copy of the state the way the contract would.
@@ -177,9 +194,13 @@ mod tests {
         let s2 = apply(&p, &s, &w);
         assert!(w.confirm.holds(&s2));
         assert!(!w.confirm.holds(&s));
-        assert!(admit(&p, &s, &kf(2, "Alice"), &joiner.join_code()).unwrap_err().contains("owner"));
+        assert!(admit(&p, &s, &kf(2, "Alice"), &joiner.join_code())
+            .unwrap_err()
+            .contains("owner"));
         assert!(admit(&p, &s, &kf(1, "Carol"), "garbage").is_err());
-        assert!(admit(&p, &s2, &kf(1, "Carol"), &joiner.join_code()).unwrap_err().contains("already"));
+        assert!(admit(&p, &s2, &kf(1, "Carol"), &joiner.join_code())
+            .unwrap_err()
+            .contains("already"));
     }
 
     #[test]
@@ -246,6 +267,9 @@ mod tests {
         let mut merged = held.clone();
         merged.apply_delta(&p, &behind.delta);
         assert_eq!(tally(&merged, &id).yes, 1, "the newer Yes wins the merge");
-        assert!(!behind.confirm.holds(&merged), "the lost No must not be reported as cast");
+        assert!(
+            !behind.confirm.holds(&merged),
+            "the lost No must not be reported as cast"
+        );
     }
 }

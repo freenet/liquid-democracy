@@ -19,9 +19,9 @@ use freenet_stdlib::prelude::UpdateData;
 use futures::StreamExt;
 use ld_common::resolve::{delegate_of, direct_vote};
 use ld_common::{
-    next_seq, tally, valid_line, valid_text, Choice, Delegation, GroupDelta, GroupParams, GroupState, JoinCode,
-    MemberCert, Proposal, ProposalId, Sig, SignedMeta, Vk, Vote, MAX_BODY, MAX_GROUP_NAME, MAX_MEMBER_NAME,
-    MAX_PROPOSALS_PER_AUTHOR, MAX_TITLE,
+    next_seq, tally, valid_line, valid_text, Choice, Delegation, GroupDelta, GroupParams,
+    GroupState, JoinCode, MemberCert, Proposal, ProposalId, Sig, SignedMeta, Vk, Vote, MAX_BODY,
+    MAX_GROUP_NAME, MAX_MEMBER_NAME, MAX_PROPOSALS_PER_AUTHOR, MAX_TITLE,
 };
 use ld_identity_api::{Request, Response};
 use std::cell::RefCell;
@@ -95,9 +95,18 @@ thread_local! {
 /// Split "what happened\nthe node's words" into the plain part and the detail.
 fn split_message(s: &str) -> Message {
     match s.split_once('\n') {
-        Some((a, b)) if !b.trim().is_empty() => Message { text: a.trim().to_string(), detail: Some(b.trim().to_string()) },
-        Some((a, _)) => Message { text: a.trim().to_string(), detail: None },
-        None => Message { text: s.trim().to_string(), detail: None },
+        Some((a, b)) if !b.trim().is_empty() => Message {
+            text: a.trim().to_string(),
+            detail: Some(b.trim().to_string()),
+        },
+        Some((a, _)) => Message {
+            text: a.trim().to_string(),
+            detail: None,
+        },
+        None => Message {
+            text: s.trim().to_string(),
+            detail: None,
+        },
     }
 }
 
@@ -178,7 +187,9 @@ fn handle_contract(cr: ContractResponse) {
             }
         }
         ContractResponse::UpdateNotification { key, update } => {
-            let Some(p) = params_for(key.id()) else { return };
+            let Some(p) = params_for(key.id()) else {
+                return;
+            };
             match update {
                 UpdateData::State(s) => apply_state_bytes(&p, s.as_ref()),
                 UpdateData::StateAndDelta { state, .. } => apply_state_bytes(&p, state.as_ref()),
@@ -200,7 +211,9 @@ fn apply_state_bytes(p: &GroupParams, bytes: &[u8]) {
             v.error = None;
         }),
         Err(e) => with_view(p, |v| {
-            v.error = Some(format!("This group's data failed verification, so it is not shown.\n{e}"));
+            v.error = Some(format!(
+                "This group's data failed verification, so it is not shown.\n{e}"
+            ));
         }),
     }
 }
@@ -247,7 +260,11 @@ async fn startup() -> Result<(), String> {
                 }
             }
         }
-        Response::Error(e) => return Err(format!("Your Freenet identity could not list your groups.\n{e}")),
+        Response::Error(e) => {
+            return Err(format!(
+                "Your Freenet identity could not list your groups.\n{e}"
+            ))
+        }
         _ => return Err("Your Freenet identity gave an unexpected answer.".to_string()),
     }
     *CONN.write() = Conn::Ready;
@@ -314,7 +331,12 @@ fn load_group(p: GroupParams) {
 }
 
 async fn sign(p: &GroupParams, payload: Vec<u8>) -> Result<Sig, String> {
-    match api::delegate(Request::Sign { group: p.to_bytes().to_vec(), payload }).await? {
+    match api::delegate(Request::Sign {
+        group: p.to_bytes().to_vec(),
+        payload,
+    })
+    .await?
+    {
         Response::Signature { signature, .. } => Ok(signature),
         Response::Error(e) => Err(format!("Your Freenet identity would not sign that.\n{e}")),
         _ => Err("Your Freenet identity gave an unexpected answer.".to_string()),
@@ -340,7 +362,10 @@ fn remember_identity(p: GroupParams, vk: Vk) {
 async fn create_group(group_name: String, my_name: String) -> Result<(), String> {
     let (group, me) = identity_of(api::delegate(Request::CreateGroup).await?)?;
     let p = GroupParams::from_bytes(&group)?;
-    let meta = SignedMeta { sig: sign(&p, SignedMeta::signing_bytes(&p, &group_name)).await?, name: group_name };
+    let meta = SignedMeta {
+        sig: sign(&p, SignedMeta::signing_bytes(&p, &group_name)).await?,
+        name: group_name,
+    };
     let cert = MemberCert {
         sig: sign(&p, MemberCert::signing_bytes(&p, &me, &my_name)).await?,
         member: me,
@@ -353,8 +378,14 @@ async fn create_group(group_name: String, my_name: String) -> Result<(), String>
         delegations: BTreeMap::new(),
         votes: BTreeMap::new(),
     };
-    GroupState::validate(&p, &state.to_bytes()).map_err(|e| format!("The new group did not pass its own check.\n{e}"))?;
-    put_new_group(PendingCreate { params: p, me, state }).await
+    GroupState::validate(&p, &state.to_bytes())
+        .map_err(|e| format!("The new group did not pass its own check.\n{e}"))?;
+    put_new_group(PendingCreate {
+        params: p,
+        me,
+        state,
+    })
+    .await
 }
 
 /// Send a new group to the network. If that fails the group is taken off the
@@ -384,7 +415,12 @@ async fn put_new_group(pc: PendingCreate) -> Result<(), String> {
 
 async fn join_group(link: String, name: String) -> Result<(), String> {
     let p = GroupParams::from_link(&link)?;
-    let (_, me) = identity_of(api::delegate(Request::CreateIdentity { group: p.to_bytes().to_vec() }).await?)?;
+    let (_, me) = identity_of(
+        api::delegate(Request::CreateIdentity {
+            group: p.to_bytes().to_vec(),
+        })
+        .await?,
+    )?;
     remember_identity(p, me);
     JOIN_NAMES.write().insert(p, name);
     load_group(p);
@@ -428,7 +464,11 @@ async fn add_member(p: GroupParams, code: JoinCode) -> Result<(), String> {
         return Err("That person is already a member of this group.".to_string());
     }
     let sig = sign(&p, MemberCert::signing_bytes(&p, &code.member, &code.name)).await?;
-    let cert = MemberCert { member: code.member, name: code.name, sig };
+    let cert = MemberCert {
+        member: code.member,
+        name: code.name,
+        sig,
+    };
     submit(&p, GroupState::delta_with_member(cert)).await
 }
 
@@ -436,16 +476,31 @@ async fn set_delegation(p: GroupParams, target: Option<Vk>) -> Result<(), String
     let (state, me) = state_and_me(&p)?;
     let seq = next_seq(state.delegation_seq(&me), api::now_ms());
     let sig = sign(&p, Delegation::signing_bytes(&p, &me, seq, target.as_ref())).await?;
-    let d = Delegation { delegator: me, seq, target, sig };
+    let d = Delegation {
+        delegator: me,
+        seq,
+        target,
+        sig,
+    };
     let delta = state.delta_with_delegation(d);
     submit(&p, delta).await
 }
 
-async fn cast_vote(p: GroupParams, proposal: ProposalId, choice: Option<Choice>) -> Result<(), String> {
+async fn cast_vote(
+    p: GroupParams,
+    proposal: ProposalId,
+    choice: Option<Choice>,
+) -> Result<(), String> {
     let (state, me) = state_and_me(&p)?;
     let seq = next_seq(state.vote_seq(&me, &proposal), api::now_ms());
     let sig = sign(&p, Vote::signing_bytes(&p, &me, &proposal, seq, choice)).await?;
-    let v = Vote { voter: me, proposal, seq, choice, sig };
+    let v = Vote {
+        voter: me,
+        proposal,
+        seq,
+        choice,
+        sig,
+    };
     let delta = state.delta_with_vote(v);
     submit(&p, delta).await
 }
@@ -454,7 +509,13 @@ async fn propose(p: GroupParams, title: String, body: String) -> Result<Proposal
     let (state, me) = state_and_me(&p)?;
     let created = api::now_ms();
     let sig = sign(&p, Proposal::signing_bytes(&p, &me, created, &title, &body)).await?;
-    let prop = Proposal { author: me, created, title, body, sig };
+    let prop = Proposal {
+        author: me,
+        created,
+        title,
+        body,
+        sig,
+    };
     let id = prop.id(&p);
     let delta = state.delta_with_proposal(prop);
     submit(&p, delta).await?;
@@ -463,7 +524,11 @@ async fn propose(p: GroupParams, title: String, body: String) -> Result<Proposal
 
 /// Run an action in the root scope (it finishes even if the clicked component
 /// goes away); show its error, if any, and keep `busy` true meanwhile.
-fn run<T: 'static>(busy: Signal<bool>, f: impl Future<Output = Result<T, String>> + 'static, then: impl FnOnce(T) + 'static) {
+fn run<T: 'static>(
+    busy: Signal<bool>,
+    f: impl Future<Output = Result<T, String>> + 'static,
+    then: impl FnOnce(T) + 'static,
+) {
     spawn_forever(async move {
         put(busy, true);
         match f.await {
@@ -477,8 +542,8 @@ fn run<T: 'static>(busy: Signal<bool>, f: impl Future<Output = Result<T, String>
 // ---------------------------------------------------------------- components
 
 pub fn app() -> Element {
-    use_hook(|| {
-        match api::app_id_from_location().and_then(api::connect) {
+    use_hook(
+        || match api::app_id_from_location().and_then(api::connect) {
             Ok(mut rx) => {
                 spawn_forever(async move {
                     while let Some(ev) = rx.next().await {
@@ -487,8 +552,8 @@ pub fn app() -> Element {
                 });
             }
             Err(e) => *CONN.write() = Conn::Unsupported(e),
-        }
-    });
+        },
+    );
 
     let conn = CONN();
     let current = CURRENT();
@@ -537,8 +602,10 @@ pub fn app() -> Element {
             footer { class: "ld-footer",
                 p { "Runs on Freenet. Votes and delegations are public to anyone with the group link." }
                 p { "One key is one vote: the person who started the group decides who is in." }
-                // TODO(author): replace with the real source repository and contact details.
-                p { class: "ld-todo", "data-testid": "footer-todo", "TODO: source code and contact details (the author decides)." }
+                p { "data-testid": "footer-source",
+                    "Source code and issues: "
+                    a { href: "https://github.com/freenet/liquid-democracy", "github.com/freenet/liquid-democracy" }
+                }
             }
         }
     }
@@ -611,7 +678,8 @@ fn Home() -> Element {
     let mine = MINE();
     let pending = PENDING_CREATE();
 
-    let create_ok = valid_line(&group_in(), MAX_GROUP_NAME) && valid_line(&my_name(), MAX_MEMBER_NAME);
+    let create_ok =
+        valid_line(&group_in(), MAX_GROUP_NAME) && valid_line(&my_name(), MAX_MEMBER_NAME);
     let parsed = GroupParams::from_link(&link_in());
     let join_ok = parsed.is_ok() && valid_line(&join_name(), MAX_MEMBER_NAME);
     let preview = parsed.as_ref().ok().and_then(group_name);
@@ -726,7 +794,11 @@ fn Home() -> Element {
 }
 
 fn newest(state: &GroupState) -> Option<ProposalId> {
-    state.proposals.iter().max_by(|a, b| a.1.created.cmp(&b.1.created).then(b.0.cmp(a.0))).map(|(id, _)| *id)
+    state
+        .proposals
+        .iter()
+        .max_by(|a, b| a.1.created.cmp(&b.1.created).then(b.0.cmp(a.0)))
+        .map(|(id, _)| *id)
 }
 
 fn resolve_selection(sel: Selection, state: &GroupState) -> Option<ProposalId> {
@@ -764,7 +836,9 @@ fn GroupScreen(params: GroupParams) -> Element {
         } };
     };
     match view.me {
-        Some(me) if state.is_member(&me) => rsx! { MemberView { params, me, state, selected, back } },
+        Some(me) if state.is_member(&me) => {
+            rsx! { MemberView { params, me, state, selected, back } }
+        }
         Some(me) => rsx! { Waiting { params, me, state, selected, back } },
         None => rsx! { WatchView { params, state, selected, back } },
     }
@@ -772,7 +846,13 @@ fn GroupScreen(params: GroupParams) -> Element {
 
 /// A member's group screen.
 #[component]
-fn MemberView(params: GroupParams, me: Vk, state: GroupState, selected: Signal<Selection>, back: Element) -> Element {
+fn MemberView(
+    params: GroupParams,
+    me: Vk,
+    state: GroupState,
+    selected: Signal<Selection>,
+    back: Element,
+) -> Element {
     let link = params.to_link();
     let is_owner = me == params.owner;
     let owner = explain::member_name(&state, &params.owner);
@@ -798,7 +878,12 @@ fn MemberView(params: GroupParams, me: Vk, state: GroupState, selected: Signal<S
 
 /// Someone with the link who is not a member (and has not asked to join).
 #[component]
-fn WatchView(params: GroupParams, state: GroupState, selected: Signal<Selection>, back: Element) -> Element {
+fn WatchView(
+    params: GroupParams,
+    state: GroupState,
+    selected: Signal<Selection>,
+    back: Element,
+) -> Element {
     let mut asking = use_signal(|| false);
     let mut name_in = use_signal(String::new);
     let busy = use_signal(|| false);
@@ -840,7 +925,13 @@ fn WatchView(params: GroupParams, state: GroupState, selected: Signal<Selection>
 }
 
 #[component]
-fn Waiting(params: GroupParams, me: Vk, state: GroupState, selected: Signal<Selection>, back: Element) -> Element {
+fn Waiting(
+    params: GroupParams,
+    me: Vk,
+    state: GroupState,
+    selected: Signal<Selection>,
+    back: Element,
+) -> Element {
     let owner_name = explain::member_name(&state, &params.owner);
     let stored = JOIN_NAMES().get(&params).cloned();
     let mut name_in = use_signal(String::new);
@@ -888,7 +979,11 @@ fn Waiting(params: GroupParams, me: Vk, state: GroupState, selected: Signal<Sele
 
 fn bar_widths(yes: u32, no: u32, un: u32) -> (f32, f32, f32) {
     let total = (yes + no + un).max(1) as f32;
-    (yes as f32 * 100.0 / total, no as f32 * 100.0 / total, un as f32 * 100.0 / total)
+    (
+        yes as f32 * 100.0 / total,
+        no as f32 * 100.0 / total,
+        un as f32 * 100.0 / total,
+    )
 }
 
 #[component]
@@ -906,7 +1001,12 @@ fn ResultBar(yes: u32, no: u32, un: u32) -> Element {
 /// The group's content. `me` is `Some` for a member (controls shown) and `None`
 /// for someone watching (read-only).
 #[component]
-fn GroupBody(params: GroupParams, state: GroupState, me: Option<Vk>, selected: Signal<Selection>) -> Element {
+fn GroupBody(
+    params: GroupParams,
+    state: GroupState,
+    me: Option<Vk>,
+    selected: Signal<Selection>,
+) -> Element {
     let sel = resolve_selection(selected(), &state);
     let is_owner = me == Some(params.owner);
     rsx! {
@@ -940,7 +1040,12 @@ fn Representative(params: GroupParams, me: Vk, state: GroupState) -> Element {
     let busy = use_signal(|| false);
     let current = explain::representative_of(&state, &me);
     let others: Vec<Vk> = {
-        let mut v: Vec<_> = state.members.values().filter(|c| c.member != me).map(|c| c.member).collect();
+        let mut v: Vec<_> = state
+            .members
+            .values()
+            .filter(|c| c.member != me)
+            .map(|c| c.member)
+            .collect();
         v.sort_by_key(|vk| explain::member_name(&state, vk).to_lowercase());
         v
     };
@@ -1019,14 +1124,23 @@ fn Representative(params: GroupParams, me: Vk, state: GroupState) -> Element {
 }
 
 #[component]
-fn Proposals(params: GroupParams, me: Option<Vk>, state: GroupState, selected: Signal<Selection>, sel: Option<ProposalId>) -> Element {
+fn Proposals(
+    params: GroupParams,
+    me: Option<Vk>,
+    state: GroupState,
+    selected: Signal<Selection>,
+    sel: Option<ProposalId>,
+) -> Element {
     let mut adding = use_signal(|| false);
     let mut title = use_signal(String::new);
     let mut body = use_signal(String::new);
     let busy = use_signal(|| false);
-    let mine_count = me.map(|m| state.proposals.values().filter(|p| p.author == m).count()).unwrap_or(0);
+    let mine_count = me
+        .map(|m| state.proposals.values().filter(|p| p.author == m).count())
+        .unwrap_or(0);
     let at_limit = mine_count >= MAX_PROPOSALS_PER_AUTHOR;
-    let mut list: Vec<(ProposalId, &Proposal)> = state.proposals.iter().map(|(id, p)| (*id, p)).collect();
+    let mut list: Vec<(ProposalId, &Proposal)> =
+        state.proposals.iter().map(|(id, p)| (*id, p)).collect();
     list.sort_by(|a, b| b.1.created.cmp(&a.1.created).then(a.0.cmp(&b.0)));
     let form_ok = valid_line(&title(), MAX_TITLE) && valid_text(&body(), MAX_BODY);
 
@@ -1092,9 +1206,16 @@ fn Proposals(params: GroupParams, me: Option<Vk>, state: GroupState, selected: S
 }
 
 #[component]
-fn SelectedProposal(params: GroupParams, me: Option<Vk>, state: GroupState, pid: ProposalId) -> Element {
+fn SelectedProposal(
+    params: GroupParams,
+    me: Option<Vk>,
+    state: GroupState,
+    pid: ProposalId,
+) -> Element {
     let busy = use_signal(|| false);
-    let Some(p) = state.proposals.get(&pid) else { return rsx! {} };
+    let Some(p) = state.proposals.get(&pid) else {
+        return rsx! {};
+    };
     let t = tally(&state, &pid);
     let line = explain::result_line(&t);
     let author = explain::member_name(&state, &p.author);
@@ -1211,13 +1332,25 @@ fn swatch(s: layout::Swatch) -> Element {
 }
 
 #[component]
-fn Picture(state: GroupState, selected: Option<ProposalId>, me: Option<Vk>, selected_sig: Signal<Selection>) -> Element {
-    let density = if NARROW() { layout::Density::Narrow } else { layout::Density::Wide };
+fn Picture(
+    state: GroupState,
+    selected: Option<ProposalId>,
+    me: Option<Vk>,
+    selected_sig: Signal<Selection>,
+) -> Element {
+    let density = if NARROW() {
+        layout::Density::Narrow
+    } else {
+        layout::Density::Wide
+    };
     let l = layout::compute(&state, selected.as_ref(), me.as_ref(), density);
     let (x, y, w, h) = l.view_box;
     let mut caption = use_signal(String::new);
     let summary = match selected {
-        Some(p) => format!("Delegation picture for the selected proposal: {}", explain::result_line(&tally(&state, &p))),
+        Some(p) => format!(
+            "Delegation picture for the selected proposal: {}",
+            explain::result_line(&tally(&state, &p))
+        ),
         None => "Delegation picture: who lets whom vote for them".to_string(),
     };
     let items = layout::legend(&l, selected.is_some());
@@ -1327,17 +1460,41 @@ fn AddMember(params: GroupParams, state: GroupState) -> Element {
     let mut code_in = use_signal(String::new);
     let busy = use_signal(|| false);
     let text = code_in();
-    let decoded = if text.trim().is_empty() { None } else { Some(JoinCode::decode(&text)) };
+    let decoded = if text.trim().is_empty() {
+        None
+    } else {
+        Some(JoinCode::decode(&text))
+    };
     let (preview, problem, ok_code) = match &decoded {
         None => (None, None, None),
         Some(Err(e)) => (None, Some(e.clone()), None),
-        Some(Ok(c)) if !c.fits(&params) => (None, Some("This code was made for another group.".to_string()), None),
-        Some(Ok(c)) if state.members.contains_key(&c.member) => {
-            (None, Some(format!("{} (key {}) is already a member of this group.", c.name, c.member.short())), None)
-        }
-        Some(Ok(c)) => (Some(format!("Add {} (key {}) to the group?", c.name, c.member.short())), None, Some(c.clone())),
+        Some(Ok(c)) if !c.fits(&params) => (
+            None,
+            Some("This code was made for another group.".to_string()),
+            None,
+        ),
+        Some(Ok(c)) if state.members.contains_key(&c.member) => (
+            None,
+            Some(format!(
+                "{} (key {}) is already a member of this group.",
+                c.name,
+                c.member.short()
+            )),
+            None,
+        ),
+        Some(Ok(c)) => (
+            Some(format!(
+                "Add {} (key {}) to the group?",
+                c.name,
+                c.member.short()
+            )),
+            None,
+            Some(c.clone()),
+        ),
     };
-    let same_name = ok_code.as_ref().is_some_and(|c| explain::name_in_use(&state, &c.name));
+    let same_name = ok_code
+        .as_ref()
+        .is_some_and(|c| explain::name_in_use(&state, &c.name));
     let can_add = ok_code.is_some();
     rsx! {
         section { class: "fn-card ld-stack", "data-testid": "add-member",

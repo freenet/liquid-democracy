@@ -151,16 +151,30 @@ result as merging whole states.
 
 ## Deploying to the real network
 
-Not done yet, on purpose. Before publishing:
+The app is published at web-container contract
+`J52J2Q7grC4RM7FfrLkekGpxoE2aDY9PjHBd4XD6ysQS`. With a Freenet node running,
+open:
 
-- Build the WASM only with `scripts/build-wasm.sh`. The contract's address is the
-  hash of its bytes, so a different build means a different address.
-- Choose and back up the key that publishes the web app. Its address is fixed by
-  that key; losing the key freezes the app at its last version.
-- Fill in the footer's source and contact details.
+    http://127.0.0.1:7509/v1/contract/web/J52J2Q7grC4RM7FfrLkekGpxoE2aDY9PjHBd4XD6ysQS/
 
-Then `fdev website init <name>` once, and `fdev website publish` from a node on
-the real network, using `scripts/publish-ui-local.sh` as the template.
+That address is fixed by the publisher's signing key together with the pinned
+web-container contract (`published/website-container.wasm` and
+`published/website.parameters`). Releases are published from `main` with:
+
+```sh
+LD_UI_SIGNING_KEY=/path/to/key.toml scripts/publish-ui.sh --check   # guards and build only
+LD_UI_SIGNING_KEY=/path/to/key.toml scripts/publish-ui.sh update    # publish a new version
+```
+
+The script refuses to run unless the tree is clean and equal to `origin/main`,
+the key file is outside any git tree with mode 600 and matches the recorded
+parameters, and the build output contains no key material.
+
+The group contract and identity delegate are built only with
+`scripts/build-wasm.sh`. Their addresses are hashes of their bytes, so changing
+them (including a compiler or dependency bump) gives every group a new address.
+Groups made with an earlier build stay at the old one; this proof of concept has
+no migration between contract versions.
 
 ## How it was built
 

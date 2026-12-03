@@ -93,7 +93,12 @@ pub fn show_text(params: &GroupParams, state: &GroupState) -> String {
     out.push_str(&format!("Group: {}\n", state.meta.name));
     out.push_str(&format!("Owner: {}\n", member_name(state, &params.owner)));
     out.push_str(&format!("\nMembers ({}):\n", state.members.len()));
-    let width = state.members.values().map(|c| c.name.chars().count()).max().unwrap_or(0);
+    let width = state
+        .members
+        .values()
+        .map(|c| c.name.chars().count())
+        .max()
+        .unwrap_or(0);
     for (vk, cert) in &state.members {
         let deleg = match delegation_target(state, vk) {
             Some(t) => format!("delegates to {}", member_name(state, &t)),
@@ -177,7 +182,12 @@ mod tests {
         assert_eq!(prop["eligible"], 3);
         assert_eq!(prop["direct_voters"][0]["name"], "Bob");
         assert_eq!(prop["direct_voters"][0]["weight"], 2);
-        let alice = j["members"].as_array().unwrap().iter().find(|m| m["name"] == "Alice").unwrap();
+        let alice = j["members"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|m| m["name"] == "Alice")
+            .unwrap();
         assert_eq!(alice["delegates_to"]["name"], "Bob");
         assert_eq!(j["name"], "Garden");
     }
@@ -188,7 +198,10 @@ mod tests {
         let t = show_text(&p, &s);
         assert!(t.contains("Group: Garden"));
         assert!(t.contains("delegates to Bob"));
-        assert!(t.contains("Yes 2   No 0   Not counted 1   (eligible 3)"), "{t}");
+        assert!(
+            t.contains("Yes 2   No 0   Not counted 1   (eligible 3)"),
+            "{t}"
+        );
         assert!(t.contains("Bob voted Yes, weight 2"), "{t}");
         assert!(t.contains(&id.to_base58()));
     }

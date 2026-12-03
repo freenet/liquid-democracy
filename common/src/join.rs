@@ -25,23 +25,35 @@ pub struct JoinCode {
 }
 
 fn checksum(body: &[u8]) -> [u8; 4] {
-    blake3::hash(body).as_bytes()[..4].try_into().expect("4 bytes")
+    blake3::hash(body).as_bytes()[..4]
+        .try_into()
+        .expect("4 bytes")
 }
 
 /// A short tag naming one group, for join codes.
 pub fn group_tag(params: &GroupParams) -> [u8; 8] {
-    blake3::hash(&params.to_bytes()).as_bytes()[..8].try_into().expect("8 bytes")
+    blake3::hash(&params.to_bytes()).as_bytes()[..8]
+        .try_into()
+        .expect("8 bytes")
 }
 
 impl JoinCode {
     /// A code for a key that may join any group.
     pub fn any_group(member: Vk, name: &str) -> JoinCode {
-        JoinCode { member, name: name.to_string(), group: None }
+        JoinCode {
+            member,
+            name: name.to_string(),
+            group: None,
+        }
     }
 
     /// A code for a key made for this one group.
     pub fn for_group(params: &GroupParams, member: Vk, name: &str) -> JoinCode {
-        JoinCode { member, name: name.to_string(), group: Some(group_tag(params)) }
+        JoinCode {
+            member,
+            name: name.to_string(),
+            group: Some(group_tag(params)),
+        }
     }
 
     /// False if the code names a different group.
@@ -57,7 +69,11 @@ impl JoinCode {
         b.extend_from_slice(self.name.as_bytes());
         let c = checksum(&b);
         b.extend_from_slice(&c);
-        let prefix = if self.group.is_some() { PREFIX_GROUP } else { PREFIX_ANY };
+        let prefix = if self.group.is_some() {
+            PREFIX_GROUP
+        } else {
+            PREFIX_ANY
+        };
         format!("{prefix}{}", bs58::encode(b).into_string())
     }
 
@@ -95,7 +111,11 @@ impl JoinCode {
                 "name must be 1 to {MAX_MEMBER_NAME} bytes, without control characters"
             ));
         }
-        Ok(JoinCode { member, name, group })
+        Ok(JoinCode {
+            member,
+            name,
+            group,
+        })
     }
 }
 
@@ -141,8 +161,14 @@ mod tests {
 
     #[test]
     fn a_group_code_fits_only_its_group() {
-        let a = GroupParams { owner: real_key(), nonce: [1; 16] };
-        let b = GroupParams { owner: real_key(), nonce: [2; 16] };
+        let a = GroupParams {
+            owner: real_key(),
+            nonce: [1; 16],
+        };
+        let b = GroupParams {
+            owner: real_key(),
+            nonce: [2; 16],
+        };
         let code = JoinCode::for_group(&a, real_key(), "Alice");
         let decoded = JoinCode::decode(&code.encode()).unwrap();
         assert_eq!(decoded, code);

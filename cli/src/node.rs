@@ -44,8 +44,14 @@ impl Node {
     pub async fn connect(url: &str, params: &GroupParams) -> Result<Node> {
         let (ws, _) = tokio_tungstenite::connect_async(url)
             .await
-            .with_context(|| format!("cannot connect to the Freenet node at {url} (is it running?)"))?;
-        Ok(Node { api: WebApi::start(ws), key: contract_key(params), params: *params })
+            .with_context(|| {
+                format!("cannot connect to the Freenet node at {url} (is it running?)")
+            })?;
+        Ok(Node {
+            api: WebApi::start(ws),
+            key: contract_key(params),
+            params: *params,
+        })
     }
 
     pub fn id(&self) -> ContractInstanceId {
@@ -70,10 +76,16 @@ impl Node {
         loop {
             let left = deadline.saturating_duration_since(Instant::now());
             if left.is_zero() {
-                bail!("timed out after {}s waiting for the node's {what}", timeout.as_secs());
+                bail!(
+                    "timed out after {}s waiting for the node's {what}",
+                    timeout.as_secs()
+                );
             }
             match tokio::time::timeout(left, self.api.recv()).await {
-                Err(_) => bail!("timed out after {}s waiting for the node's {what}", timeout.as_secs()),
+                Err(_) => bail!(
+                    "timed out after {}s waiting for the node's {what}",
+                    timeout.as_secs()
+                ),
                 Ok(Err(e)) => bail!("the node reported an error while waiting for {what}: {e}"),
                 Ok(Ok(resp)) => {
                     if let Some(r) = pick(&resp) {
@@ -129,11 +141,11 @@ impl Node {
             let attempt = GET_ATTEMPT.min(left);
             let r = self
                 .wait("GET response", attempt, move |r| match r {
-                    HostResponse::ContractResponse(ContractResponse::GetResponse { key, state, .. })
-                        if *key.id() == id =>
-                    {
-                        Some(Ok(state.to_vec()))
-                    }
+                    HostResponse::ContractResponse(ContractResponse::GetResponse {
+                        key,
+                        state,
+                        ..
+                    }) if *key.id() == id => Some(Ok(state.to_vec())),
                     HostResponse::ContractResponse(ContractResponse::NotFound { instance_id })
                         if *instance_id == id =>
                     {
@@ -147,7 +159,10 @@ impl Node {
                 Err(e) => e,
             };
             if Instant::now() + Duration::from_secs(1) >= deadline {
-                bail!("could not fetch the group within {}s: {err:#}", GET_DEADLINE.as_secs());
+                bail!(
+                    "could not fetch the group within {}s: {err:#}",
+                    GET_DEADLINE.as_secs()
+                );
             }
             tokio::time::sleep(Duration::from_secs(1)).await;
         }
@@ -173,14 +188,21 @@ impl Node {
     }
 
     pub async fn subscribe(&mut self) -> Result<()> {
-        self.send(ContractRequest::Subscribe { key: self.id(), summary: None }).await?;
+        self.send(ContractRequest::Subscribe {
+            key: self.id(),
+            summary: None,
+        })
+        .await?;
         let id = self.id();
         self.wait("SUBSCRIBE response", SUBSCRIBE_TIMEOUT, move |r| match r {
-            HostResponse::ContractResponse(ContractResponse::SubscribeResponse { key, subscribed })
-                if *key.id() == id =>
-            {
-                Some(if *subscribed { Ok(()) } else { Err(anyhow!("the node refused the subscription")) })
-            }
+            HostResponse::ContractResponse(ContractResponse::SubscribeResponse {
+                key,
+                subscribed,
+            }) if *key.id() == id => Some(if *subscribed {
+                Ok(())
+            } else {
+                Err(anyhow!("the node refused the subscription"))
+            }),
             _ => None,
         })
         .await
@@ -192,7 +214,8 @@ impl Node {
         loop {
             match self.api.recv().await {
                 Ok(HostResponse::ContractResponse(ContractResponse::UpdateNotification {
-                    key, ..
+                    key,
+                    ..
                 })) if *key.id() == id => return Ok(()),
                 Ok(_) => continue,
                 Err(e) => bail!("the connection to the node failed: {e}"),

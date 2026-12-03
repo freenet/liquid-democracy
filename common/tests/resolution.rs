@@ -4,8 +4,8 @@ mod support;
 
 use ed25519_dalek::SigningKey;
 use ld_common::resolve::{delegate_of, direct_vote, resolve_member, Outcome};
-use ld_common::{tally, Choice, ProposalId, Vk};
 use ld_common::state::GroupState;
+use ld_common::{tally, Choice, ProposalId, Vk};
 use rand::rngs::StdRng;
 use rand::{Rng, SeedableRng};
 use support::*;
@@ -43,7 +43,13 @@ fn single_level_delegation() {
     assert_eq!((t.yes, t.no, t.unresolved), (2, 0, 2));
     assert_eq!(t.weight[&g.vk("bob")], 2);
     let r = &t.per_member[&g.vk("alice")];
-    assert_eq!(r.outcome, Outcome::Counted { choice: Yes, voter: g.vk("bob") });
+    assert_eq!(
+        r.outcome,
+        Outcome::Counted {
+            choice: Yes,
+            voter: g.vk("bob")
+        }
+    );
     assert_eq!(r.path, vec![g.vk("alice"), g.vk("bob")]);
 }
 
@@ -63,7 +69,13 @@ fn multi_level_transitive_delegation_has_no_depth_limit() {
     let r = &t.per_member[&g.vk("m0")];
     assert_eq!(r.path.len(), 12);
     assert_eq!(r.path.last(), Some(&g.vk("m11")));
-    assert_eq!(r.outcome, Outcome::Counted { choice: Yes, voter: g.vk("m11") });
+    assert_eq!(
+        r.outcome,
+        Outcome::Counted {
+            choice: Yes,
+            voter: g.vk("m11")
+        }
+    );
 }
 
 #[test]
@@ -80,10 +92,16 @@ fn direct_vote_overrides_delegation_and_leaves_delegates_weight() {
     assert_eq!(t.weight[&g.vk("alice")], 1);
     assert_eq!(
         t.per_member[&g.vk("alice")].outcome,
-        Outcome::Counted { choice: No, voter: g.vk("alice") }
+        Outcome::Counted {
+            choice: No,
+            voter: g.vk("alice")
+        }
     );
     // The delegation record is untouched, only overridden.
-    assert_eq!(g.state.delegations[&g.vk("alice")].target, Some(g.vk("bob")));
+    assert_eq!(
+        g.state.delegations[&g.vk("alice")].target,
+        Some(g.vk("bob"))
+    );
 }
 
 #[test]
@@ -122,7 +140,10 @@ fn revocation_and_reassignment_of_a_delegation() {
     g.delegate("alice", None);
     assert_eq!(delegate_of(&g.state, &g.vk("alice")), None);
     assert_eq!(g.counts(&p), (1, 1, 2));
-    assert_eq!(g.tally(&p).per_member[&g.vk("alice")].outcome, Outcome::NoVote);
+    assert_eq!(
+        g.tally(&p).per_member[&g.vk("alice")].outcome,
+        Outcome::NoVote
+    );
 }
 
 #[test]
@@ -196,7 +217,10 @@ fn cycle_resolved_by_a_direct_vote_inside_the_cycle() {
     for n in ["alice", "carol", "dave"] {
         assert_eq!(
             t.per_member[&g.vk(n)].outcome,
-            Outcome::Counted { choice: No, voter: g.vk("bob") },
+            Outcome::Counted {
+                choice: No,
+                voter: g.vk("bob")
+            },
             "{n}"
         );
     }
@@ -321,7 +345,11 @@ fn conservation_over_random_states() {
         assert_eq!(t.yes + t.no + t.unresolved, t.eligible, "seed {seed}");
         assert_eq!(t.per_member.len(), n);
         let wsum: u32 = t.weight.values().sum();
-        assert_eq!(wsum, t.yes + t.no, "seed {seed}: weights must sum to the counted votes");
+        assert_eq!(
+            wsum,
+            t.yes + t.no,
+            "seed {seed}: weights must sum to the counted votes"
+        );
 
         let mut expect_weight = std::collections::BTreeMap::<Vk, u32>::new();
         for (m, r) in &t.per_member {
@@ -350,5 +378,8 @@ fn conservation_over_random_states() {
         assert_eq!(expect_weight, t.weight, "seed {seed}");
     }
     assert!(saw_cycle, "generator never produced a cycle");
-    assert!(saw_counted_chain, "generator never produced a chain of depth >= 2");
+    assert!(
+        saw_counted_chain,
+        "generator never produced a chain of depth >= 2"
+    );
 }

@@ -12,16 +12,25 @@ use serde::{Deserialize, Serialize};
 pub enum Request {
     /// Create this device's key for `group` if none exists; otherwise return
     /// the existing public key. Never overwrites.
-    CreateIdentity { group: Vec<u8> },
-    GetIdentity { group: Vec<u8> },
+    CreateIdentity {
+        group: Vec<u8>,
+    },
+    GetIdentity {
+        group: Vec<u8>,
+    },
     ListGroups,
     /// Sign `payload` with the key for `group`. Refused unless the payload
     /// starts with one of the app's domain tags followed by that group's
     /// parameter bytes.
-    Sign { group: Vec<u8>, payload: Vec<u8> },
+    Sign {
+        group: Vec<u8>,
+        payload: Vec<u8>,
+    },
     /// Carry-forward export for a successor delegate (freenet-migrate). The
     /// reply is freenet-migrate's `ExportedSecrets` CBOR, not a `Response`.
-    Export { source_generation: u32 },
+    Export {
+        source_generation: u32,
+    },
     /// Start a new group owned by this device: generate a fresh key and a
     /// random 16-byte nonce, store the key under the resulting parameters
     /// (`owner = key`, `nonce`), and return them as an `Identity`. A group's
@@ -31,10 +40,20 @@ pub enum Request {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Response {
-    Identity { group: Vec<u8>, public_key: Vk },
-    MaybeIdentity { group: Vec<u8>, public_key: Option<Vk> },
+    Identity {
+        group: Vec<u8>,
+        public_key: Vk,
+    },
+    MaybeIdentity {
+        group: Vec<u8>,
+        public_key: Option<Vk>,
+    },
     Groups(Vec<(Vec<u8>, Vk)>),
-    Signature { group: Vec<u8>, public_key: Vk, signature: Sig },
+    Signature {
+        group: Vec<u8>,
+        public_key: Vk,
+        signature: Sig,
+    },
     Error(ErrorKind),
 }
 
@@ -97,7 +116,10 @@ mod tests {
 
     #[test]
     fn round_trip() {
-        let r = Request::Sign { group: vec![1; 48], payload: vec![2, 3] };
+        let r = Request::Sign {
+            group: vec![1; 48],
+            payload: vec![2, 3],
+        };
         assert_eq!(Request::from_bytes(&r.to_bytes()).unwrap(), r);
         let r = Response::Groups(vec![(vec![1; 48], Vk([9; 32]))]);
         assert_eq!(Response::from_bytes(&r.to_bytes()).unwrap(), r);

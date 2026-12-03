@@ -5,18 +5,22 @@
 
 use anyhow::{anyhow, bail, Context, Result};
 use clap::{Parser, Subcommand};
+use ld_common::{GroupParams, GroupState, Vk, MAX_GROUP_NAME};
 use ldctl::keys::KeyFile;
 use ldctl::lookup::parse_vote;
 use ldctl::node::{Node, DEFAULT_NODE};
 use ldctl::ops::{self, Write};
 use ldctl::render;
-use ld_common::{GroupParams, GroupState, Vk, MAX_GROUP_NAME};
 use rand::RngCore;
 use std::path::PathBuf;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 #[derive(Parser)]
-#[command(name = "ldctl", version, about = "Liquid democracy on Freenet: command-line client")]
+#[command(
+    name = "ldctl",
+    version,
+    about = "Liquid democracy on Freenet: command-line client"
+)]
 struct Cli {
     /// WebSocket API of the Freenet node to talk to.
     #[arg(long, global = true, env = "LDCTL_NODE", default_value = DEFAULT_NODE)]
@@ -105,7 +109,10 @@ enum GroupCmd {
 }
 
 fn now_ms() -> u64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).expect("clock before 1970").as_millis() as u64
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .expect("clock before 1970")
+        .as_millis() as u64
 }
 
 fn parse_link(link: &str) -> Result<GroupParams> {
@@ -114,8 +121,9 @@ fn parse_link(link: &str) -> Result<GroupParams> {
 
 async fn fetch_state(node: &mut Node, params: &GroupParams) -> Result<(GroupState, Vec<u8>)> {
     let bytes = node.get().await?;
-    let state = GroupState::validate(params, &bytes)
-        .map_err(|e| anyhow!("the node returned a state that does not verify for this group: {e}"))?;
+    let state = GroupState::validate(params, &bytes).map_err(|e| {
+        anyhow!("the node returned a state that does not verify for this group: {e}")
+    })?;
     Ok((state, bytes))
 }
 
@@ -127,7 +135,9 @@ async fn write_record(
 ) -> Result<String> {
     let (state, _) = fetch_state(node, params).await?;
     let w = build(&state).map_err(|e| anyhow!("{e}"))?;
-    node.update(w.delta.to_bytes()).await.context("the update was not accepted")?;
+    node.update(w.delta.to_bytes())
+        .await
+        .context("the update was not accepted")?;
     let deadline = Instant::now() + Duration::from_secs(20);
     loop {
         let (after, _) = fetch_state(node, params).await?;
@@ -155,18 +165,24 @@ async fn main() {
 
 async fn run(cli: Cli) -> Result<()> {
     match cli.cmd {
-        Cmd::Key { cmd: KeyCmd::New { file, name } } => {
+        Cmd::Key {
+            cmd: KeyCmd::New { file, name },
+        } => {
             let k = KeyFile::generate(&name)?;
             k.save_new(&file)?;
             println!("{}", k.join_code());
         }
-        Cmd::Key { cmd: KeyCmd::Show { file } } => {
+        Cmd::Key {
+            cmd: KeyCmd::Show { file },
+        } => {
             let k = KeyFile::load(&file)?;
             println!("name:      {}", k.name);
             println!("public key: {}", k.vk().to_base58());
             println!("join code: {}", k.join_code());
         }
-        Cmd::Group { cmd: GroupCmd::Create { key, name } } => {
+        Cmd::Group {
+            cmd: GroupCmd::Create { key, name },
+        } => {
             let k = KeyFile::load(&key)?;
             let name = name.trim();
             if name.is_empty() || name.len() > MAX_GROUP_NAME {
@@ -174,10 +190,15 @@ async fn run(cli: Cli) -> Result<()> {
             }
             let mut nonce = [0u8; 16];
             rand::rngs::OsRng.fill_bytes(&mut nonce);
-            let params = GroupParams { owner: Vk::from_signing_key(&k.key), nonce };
+            let params = GroupParams {
+                owner: Vk::from_signing_key(&k.key),
+                nonce,
+            };
             let state = GroupState::create(&params, &k.key, name, &k.name);
             let mut node = Node::connect(&cli.node, &params).await?;
-            node.put(state.to_bytes()).await.context("the node did not store the group")?;
+            node.put(state.to_bytes())
+                .await
+                .context("the node did not store the group")?;
             let (back, _) = fetch_state(&mut node, &params).await?;
             if back.meta.name != name {
                 bail!("the group was stored but reads back differently");
@@ -190,7 +211,10 @@ async fn run(cli: Cli) -> Result<()> {
             let mut node = Node::connect(&cli.node, &params).await?;
             let (state, _) = fetch_state(&mut node, &params).await?;
             if json {
-                println!("{}", serde_json::to_string_pretty(&render::show_json(&params, &state))?);
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(&render::show_json(&params, &state))?
+                );
             } else {
                 print!("{}", render::show_text(&params, &state));
             }
@@ -201,12 +225,18 @@ async fn run(cli: Cli) -> Result<()> {
             let bytes = node.get().await?;
             println!("{}", blake3::hash(&bytes).to_hex());
         }
-        Cmd::Admit { link, key, join_code } => {
+        Cmd::Admit {
+            link,
+            key,
+            join_code,
+        } => {
             let params = parse_link(&link)?;
             let k = KeyFile::load(&key)?;
             let mut node = Node::connect(&cli.node, &params).await?;
-            let done =
-                write_record(&mut node, &params, |s| ops::admit(&params, s, &k, &join_code)).await?;
+            let done = write_record(&mut node, &params, |s| {
+                ops::admit(&params, s, &k, &join_code)
+            })
+            .await?;
             println!("{done}");
         }
         Cmd::Delegate { link, key, target } => {
@@ -219,7 +249,12 @@ async fn run(cli: Cli) -> Result<()> {
             .await?;
             println!("{done}");
         }
-        Cmd::Propose { link, key, title, body } => {
+        Cmd::Propose {
+            link,
+            key,
+            title,
+            body,
+        } => {
             let params = parse_link(&link)?;
             let k = KeyFile::load(&key)?;
             let mut node = Node::connect(&cli.node, &params).await?;
@@ -233,7 +268,12 @@ async fn run(cli: Cli) -> Result<()> {
             eprintln!("{done}");
             println!("{}", id.expect("set by the builder").to_base58());
         }
-        Cmd::Vote { link, key, proposal, choice } => {
+        Cmd::Vote {
+            link,
+            key,
+            proposal,
+            choice,
+        } => {
             let params = parse_link(&link)?;
             let k = KeyFile::load(&key)?;
             let choice = parse_vote(&choice).map_err(|e| anyhow!("{e}"))?;

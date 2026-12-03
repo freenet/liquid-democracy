@@ -1,3 +1,8 @@
+#![allow(
+    clippy::type_complexity,
+    clippy::needless_range_loop,
+    clippy::inconsistent_digit_grouping
+)]
 //! Emits `params.bin` and three valid, divergent group states (`s1.bin`,
 //! `s2.bin`, `s3.bin`) for `fdev verify-merge`. Deterministic.
 //!
@@ -16,7 +21,10 @@ use std::path::PathBuf;
 use support::*;
 
 fn main() {
-    let out: PathBuf = std::env::args().nth(1).expect("usage: gen_states <output dir>").into();
+    let out: PathBuf = std::env::args()
+        .nth(1)
+        .expect("usage: gen_states <output dir>")
+        .into();
     std::fs::create_dir_all(&out).expect("create output dir");
 
     let names = ["alice", "bob", "carol", "dave", "erin", "frank"];
@@ -32,14 +40,22 @@ fn main() {
     let base = g.state.clone();
 
     // s1: more votes, a re-delegation.
-    let mut s1 = Group { params: g.params, keys: g.keys.clone(), state: base.clone() };
+    let mut s1 = Group {
+        params: g.params,
+        keys: g.keys.clone(),
+        state: base.clone(),
+    };
     s1.vote("erin", p1, Some(Yes));
     s1.vote("carol", p0, Some(No)); // changes her mind (higher seq)
     s1.delegate("dave", Some("erin"));
     let s1 = s1.state;
 
     // s2: a cycle, a withdrawn vote, and 20 proposals by frank.
-    let mut s2 = Group { params: g.params, keys: g.keys.clone(), state: base.clone() };
+    let mut s2 = Group {
+        params: g.params,
+        keys: g.keys.clone(),
+        state: base.clone(),
+    };
     s2.delegate("carol", Some("alice")); // alice -> bob -> carol -> alice
     s2.vote("frank", p0, Some(Yes));
     s2.vote("frank", p0, None); // withdrawn
@@ -52,7 +68,11 @@ fn main() {
     let s2 = s2.state;
 
     // s3: 36 proposals by frank (the cap trims it to 32), interleaved in `created` with s2's.
-    let mut s3 = Group { params: g.params, keys: g.keys.clone(), state: base.clone() };
+    let mut s3 = Group {
+        params: g.params,
+        keys: g.keys.clone(),
+        state: base.clone(),
+    };
     let mut frank_s3 = Vec::new();
     for i in 0..36u64 {
         frank_s3.push(s3.propose("frank", 10_001 + i * 2, &format!("frank s3 #{i}")));
@@ -62,7 +82,8 @@ fn main() {
     let s3 = s3.state;
 
     for (name, s) in [("s1", &s1), ("s2", &s2), ("s3", &s3)] {
-        GroupState::validate(&g.params, &s.to_bytes()).unwrap_or_else(|e| panic!("{name} is invalid: {e}"));
+        GroupState::validate(&g.params, &s.to_bytes())
+            .unwrap_or_else(|e| panic!("{name} is invalid: {e}"));
         std::fs::write(out.join(format!("{name}.bin")), s.to_bytes()).unwrap();
         eprintln!(
             "{name}: {} bytes, {} members, {} proposals, {} delegations, {} votes",

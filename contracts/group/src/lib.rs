@@ -71,7 +71,9 @@ impl ContractInterface for Contract {
         summary: StateSummary<'static>,
     ) -> Result<StateDelta<'static>, ContractError> {
         let s = GroupState::decode(state.as_ref()).map_err(ContractError::Deser)?;
-        let d = s.delta_for(summary.as_ref()).map_err(ContractError::Deser)?;
+        let d = s
+            .delta_for(summary.as_ref())
+            .map_err(ContractError::Deser)?;
         Ok(StateDelta::from(d.to_bytes()))
     }
 }

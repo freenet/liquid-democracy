@@ -22,7 +22,6 @@ WS_BASE=${LD_DEVNET_WS_BASE:-7701}
 PORT=$((WS_BASE + NODE))
 KEY=${LD_UI_KEY:-liquid-democracy-dev}
 PEERS=${LD_DEVNET_PEERS:-4}
-TOML="$ROOT/ui/Dioxus.toml"
 
 [ "$PORT" -ge 1024 ] && [ "$PORT" -ne 7509 ] || { echo "refusing port $PORT (7509 is the default production node port)" >&2; exit 1; }
 (exec 3<>"/dev/tcp/127.0.0.1/$PORT") 2>/dev/null || { echo "no node is listening on 127.0.0.1:$PORT (scripts/devnet.sh start)" >&2; exit 1; }
@@ -38,30 +37,12 @@ if [ -z "$ID" ]; then
 fi
 [ -n "$ID" ] || { echo "could not determine the contract id for key $KEY" >&2; exit 1; }
 
-# The contract and delegate wasm are embedded: make sure published/ is current.
-"$ROOT/scripts/build-wasm.sh" >/dev/null
-
-# Set base_path for this build only, then restore Dioxus.toml.
-cp "$TOML" "$TOML.orig"
-restore() { mv -f "$TOML.orig" "$TOML"; }
-trap restore EXIT
-sed -i "s|^[[:space:]]*#\?[[:space:]]*base_path[[:space:]]*=.*|base_path = \"v1/contract/web/$ID\"|" "$TOML"
-grep -q "^base_path = \"v1/contract/web/$ID\"" "$TOML" || { echo "could not set base_path in $TOML" >&2; exit 1; }
-# dx does not treat a Dioxus.toml edit as a source change; force a rebuild so the id is baked in.
-touch "$ROOT/ui/src/main.rs"
-# dx wraps rustc itself, which conflicts with an sccache rustc-wrapper from ~/.cargo/config.toml.
-(cd "$ROOT/ui" && RUSTC_WRAPPER= CARGO_BUILD_RUSTC_WRAPPER= dx build --release --platform web)
-restore
-trap - EXIT
-
-PUBLIC="$ROOT/target/dx/ld-ui/release/web/public"
-[ -f "$PUBLIC/index.html" ] || { echo "build output not found at $PUBLIC" >&2; exit 1; }
-grep -qF "$ID" "$PUBLIC/index.html" || { echo "built index.html does not reference $ID (stale build?)" >&2; exit 1; }
+PUBLIC="$("$ROOT/scripts/build-ui.sh" "$ID")"
 
 # Publish. Re-publishing is an update (version = unix seconds), same address.
-if ! fdev -p "$PORT" website publish "$PUBLIC" --key "$KEY" --timeout 120; then
+if ! fdev -p "$PORT" website publish "$PUBLIC" --key "$KEY" --contract-wasm "$ROOT/published/website-container.wasm" --timeout 120; then
   echo "publish failed; trying update" >&2
-  fdev -p "$PORT" website update "$PUBLIC" --key "$KEY" --timeout 120
+  fdev -p "$PORT" website update "$PUBLIC" --key "$KEY" --contract-wasm "$ROOT/published/website-container.wasm" --timeout 120
 fi
 
 echo
