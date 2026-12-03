@@ -262,16 +262,26 @@ impl GroupState {
     /// Apply a delta, verifying each entry on its own. An entry with a bad
     /// signature, oversized text, or a missing dependency is skipped.
     /// Returns how many entries were skipped (for logging and tests).
+    ///
+    /// A record already held, or repeated within this delta, is passed over
+    /// before any signature check: inserting it again would change nothing, and
+    /// this stops a delta padded with copies from costing one verification each.
     pub fn apply_delta(&mut self, params: &GroupParams, delta: &GroupDelta) -> usize {
         let mut skipped = 0;
+        let mut seen = self.digests();
         if let Some(m) = &delta.meta {
-            if m.verify(params) {
-                self.insert_meta(m.clone());
-            } else {
-                skipped += 1;
+            if seen.insert(digest(b'm', m)) {
+                if m.verify(params) {
+                    self.insert_meta(m.clone());
+                } else {
+                    skipped += 1;
+                }
             }
         }
         for c in &delta.members {
+            if !seen.insert(digest(b'c', c)) {
+                continue;
+            }
             if c.verify(params) {
                 self.insert_member(c.clone());
             } else {
@@ -279,6 +289,9 @@ impl GroupState {
             }
         }
         for p in &delta.proposals {
+            if !seen.insert(digest(b'p', p)) {
+                continue;
+            }
             if self.is_member(&p.author) && p.verify(params) {
                 self.insert_proposal(p.id(params), p.clone());
             } else {
@@ -286,6 +299,9 @@ impl GroupState {
             }
         }
         for d in &delta.delegations {
+            if !seen.insert(digest(b'd', d)) {
+                continue;
+            }
             if self.is_member(&d.delegator) && d.verify(params) {
                 self.insert_delegation(d.clone());
             } else {
@@ -293,6 +309,9 @@ impl GroupState {
             }
         }
         for v in &delta.votes {
+            if !seen.insert(digest(b'v', v)) {
+                continue;
+            }
             if self.is_member(&v.voter) && self.proposals.contains_key(&v.proposal) && v.verify(params) {
                 self.insert_vote(v.clone());
             } else {
