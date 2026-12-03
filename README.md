@@ -141,6 +141,7 @@ contract: in Freenet's merge checker, and on real Freenet nodes.
 cargo test --workspace          # resolution, authorization, replay, merge laws, delegate, CLI, UI layout
 scripts/verify-merge.sh         # Freenet's own merge checker (fdev verify-merge) on generated states
 scripts/sync-test.sh            # concurrent writes on four nodes; all five must converge to identical bytes
+scripts/e2e-ui.sh               # the web UI in real browsers (Playwright) on a fresh devnet; --demo opens the demo group read-only
 ```
 
 The merge-law tests build random valid states, including the 32-proposal limit

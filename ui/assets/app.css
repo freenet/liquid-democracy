@@ -37,10 +37,27 @@ html, body { margin: 0; background: var(--fn-canvas); }
 
 .ld-grouphead { display: flex; flex-wrap: wrap; align-items: center; gap: var(--fn-space-4); }
 .ld-group-title { font-size: var(--fn-size-2xl); flex: 1 1 12rem; }
-.ld-grid { display: grid; grid-template-columns: minmax(16rem, 22rem) minmax(0, 1fr); grid-template-areas: "side main" "side2 main"; gap: var(--fn-space-6); align-items: start; }
-.ld-side { grid-area: side; }
-.ld-main { grid-area: main; }
-.ld-side2 { grid-area: side2; }
+.ld-invite { display: flex; flex-direction: column; align-items: flex-end; gap: var(--fn-space-1); }
+.ld-invite-note { margin: 0; font-size: var(--fn-size-sm); text-align: right; }
+/* Wide: the decision (question, totals, vote buttons) sits beside the picture, so both are in view at once.
+   Two rows, `auto 1fr`, so the picture spans both and the rest of the page does not leave a gap under the decision. */
+.ld-grid { display: grid; grid-template-columns: minmax(18rem, 24rem) minmax(0, 1fr); grid-template-rows: auto 1fr;
+  grid-template-areas: "decision picture" "rest picture"; gap: var(--fn-space-6); align-items: start; }
+.ld-decision { grid-area: decision; }
+.ld-picturecol { grid-area: picture; position: sticky; top: var(--fn-space-4); }
+.ld-rest { grid-area: rest; }
+.ld-below { font-size: var(--fn-size-lg); margin-top: var(--fn-space-2); }
+.ld-steps { margin: 0; padding-left: 1.4rem; display: flex; flex-direction: column; gap: var(--fn-space-3); }
+.ld-steps .ld-code { margin: var(--fn-space-2) 0; }
+.ld-warn { color: var(--fn-text); font-size: var(--fn-size-sm); margin: 0; border-left: 3px solid var(--fn-warning); padding-left: var(--fn-space-2); }
+.ld-detail { font-size: var(--fn-size-sm); margin: 0; }
+.ld-detail p { margin: var(--fn-space-1) 0 0; word-break: break-word; }
+.ld-notice-text { gap: var(--fn-space-1); }
+.ld-choice { flex-direction: column; align-items: flex-start; gap: 2px; height: auto; }
+.ld-group-name { font-weight: 600; }
+.ld-group-item { flex-direction: column; align-items: flex-start; height: auto; gap: 2px; }
+.ld-confirm { border: 1px solid var(--fn-border); border-radius: var(--fn-radius-md); padding: var(--fn-space-3); background: var(--fn-subtle); }
+.ld-watch { border-color: var(--fn-route); }
 
 .ld-proposal { flex-direction: column; align-items: stretch; gap: var(--fn-space-1); width: 100%; border: 0; background: transparent; font: inherit; text-align: left; cursor: pointer; height: auto; }
 .ld-proposal:hover { background: var(--fn-selected); }
@@ -64,12 +81,14 @@ html, body { margin: 0; background: var(--fn-canvas); }
 
 /* The delegation picture. Pencil-like strokes, no glow, no shadow, no gradient. */
 .ld-picture-head { display: flex; justify-content: space-between; align-items: center; gap: var(--fn-space-3); flex-wrap: wrap; }
-.ld-picture { width: 100%; height: auto; max-height: 75vh; display: block; overflow: visible; }
+.ld-picture { width: 100%; height: auto; max-height: 75vh; display: block; overflow: visible; margin: 0 auto; }
 .ld-back { align-self: flex-start; }
 .ld-ring { fill: none; stroke: var(--fn-border); stroke-width: 1.25; }
-.ld-picture text { font-family: var(--fn-font-sans); fill: var(--fn-text); font-size: 13px; }
-.ld-picture .ld-sub { fill: var(--fn-muted); font-size: 12px; }
-.ld-picture .ld-weight { font-size: 13px; font-weight: 600; }
+.ld-picture text, .ld-swatch text { font-family: var(--fn-font-sans); fill: var(--fn-text); }
+.ld-picture .ld-sub { fill: var(--fn-muted); }
+.ld-picture .ld-weight, .ld-swatch .ld-weight { font-weight: 600; }
+.ld-swatch .ld-weight { font-size: 11px; }
+.ld-picture .ld-node--me .ld-name { font-weight: 700; }
 .ld-picture g:focus-visible { outline: none; }
 .ld-picture g:focus-visible .ld-node-circle { stroke-width: 3.5; }
 
@@ -89,8 +108,9 @@ html, body { margin: 0; background: var(--fn-canvas); }
 .ld-arrow--yes .ld-arrow-head { fill: var(--ld-yes); }
 .ld-arrow--no .ld-arrow-line { stroke: var(--ld-no); stroke-width: 2; }
 .ld-arrow--no .ld-arrow-head { fill: var(--ld-no); }
-.ld-arrow--overridden .ld-arrow-line { stroke: var(--ld-grey); stroke-dasharray: 6 4; opacity: .5; }
-.ld-arrow--overridden .ld-arrow-head { fill: var(--ld-grey); opacity: .5; }
+.ld-arrow--overridden .ld-arrow-line { stroke: var(--fn-text); stroke-width: 1.75; stroke-dasharray: 6 4; opacity: .7; }
+.ld-arrow--overridden .ld-arrow-head { fill: var(--fn-text); opacity: .7; }
+.ld-arrow-hit { stroke: transparent; stroke-width: 14; fill: none; pointer-events: stroke; }
 .ld-arrow--cycle .ld-arrow-line { stroke: var(--ld-grey); }
 .ld-arrow--cycle .ld-arrow-head { fill: var(--ld-grey); }
 .ld-arrow--unresolved .ld-arrow-line { stroke: var(--ld-grey); stroke-dasharray: 1.5 4; stroke-linecap: round; }
@@ -98,16 +118,17 @@ html, body { margin: 0; background: var(--fn-canvas); }
 .ld-arrow:focus-visible .ld-arrow-line { stroke-width: 3; }
 
 .ld-caption { min-height: 2.8em; margin: 0; color: var(--fn-muted); font-size: var(--fn-size-sm); }
-.ld-legend { margin: 0; padding-left: 1.1rem; color: var(--fn-muted); font-size: var(--fn-size-sm); display: flex; flex-direction: column; gap: var(--fn-space-1); }
+.ld-legend { margin: 0; padding: 0; list-style: none; color: var(--fn-muted); font-size: var(--fn-size-sm); display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: var(--fn-space-2) var(--fn-space-4); }
+.ld-legend-item { display: flex; align-items: center; gap: var(--fn-space-2); }
+.ld-swatch { flex: none; overflow: visible; }
 
 @media (max-width: 52rem) {
-  /* The picture scales with its viewBox, so labels are enlarged to stay readable at phone width. */
-  .ld-picture text { font-size: 19px; }
-  .ld-picture .ld-sub { font-size: 16px; }
-  .ld-picture .ld-weight { font-size: 19px; }
   .ld-page { padding: var(--fn-space-4); }
   .ld-two { grid-template-columns: 1fr; }
-  .ld-grid { grid-template-columns: minmax(0, 1fr); grid-template-areas: "side" "main" "side2"; }
+  .ld-grid { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; grid-template-areas: "decision" "picture" "rest"; }
+  .ld-picturecol { position: static; }
+  .ld-invite { align-items: flex-start; }
+  .ld-invite-note { text-align: left; }
 }
 @media (prefers-reduced-motion: reduce) {
   .ld-node-circle, .ld-arrow-line, .ld-arrow-head { transition: none; }

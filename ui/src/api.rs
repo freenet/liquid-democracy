@@ -19,6 +19,7 @@ use freenet_stdlib::prelude::{
 };
 use futures::channel::{mpsc, oneshot};
 use futures::future::{select, Either};
+use futures::StreamExt;
 use futures::lock::Mutex as AsyncMutex;
 use ld_common::GroupParams;
 use ld_identity_api::{Request, Response};
@@ -42,17 +43,32 @@ pub enum Event {
     Closed(String),
     Response(HostResponse),
     Failed(String),
+    /// The address bar's `#...` changed (the user pasted a new link); the new fragment.
+    HashChanged(String),
+    /// The window crossed the phone-width breakpoint (true = narrow).
+    Narrow(bool),
 }
 
 type DelegateReply = Result<Vec<OutboundDelegateMsg>, String>;
 type UpdateWaiter = (String, oneshot::Sender<Result<(), String>>);
 
+/// What the one pending delegate call expects back.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum DelegateWait {
+    /// A registration: the node answers with an empty reply.
+    Register,
+    /// A request to the delegate: the answer is an application message.
+    Request,
+}
+
 thread_local! {
     static TX: RefCell<Option<mpsc::UnboundedSender<Event>>> = const { RefCell::new(None) };
     static API: Rc<AsyncMutex<Option<WebApi>>> = Rc::new(AsyncMutex::new(None));
     static DELEGATE_LOCK: Rc<AsyncMutex<()>> = Rc::new(AsyncMutex::new(()));
-    static DELEGATE_WAIT: RefCell<Option<oneshot::Sender<DelegateReply>>> = const { RefCell::new(None) };
-    static PUT_WAIT: RefCell<HashMap<String, oneshot::Sender<()>>> = RefCell::new(HashMap::new());
+    // Replies queue up here while a call is pending, so a stray reply can be skipped without losing the one we want.
+    static DELEGATE_WAIT: RefCell<Option<(DelegateWait, mpsc::UnboundedSender<DelegateReply>)>> = const { RefCell::new(None) };
+    static PUT_LOCK: Rc<AsyncMutex<()>> = Rc::new(AsyncMutex::new(()));
+    static PUT_WAIT: RefCell<HashMap<String, oneshot::Sender<Result<(), String>>>> = RefCell::new(HashMap::new());
     // One UPDATE in flight at a time, so a node error can be attributed to it.
     static UPDATE_LOCK: Rc<AsyncMutex<()>> = Rc::new(AsyncMutex::new(()));
     static UPDATE_WAIT: RefCell<Option<UpdateWaiter>> = const { RefCell::new(None) };
@@ -83,6 +99,59 @@ pub fn location_hash() -> Option<String> {
     let h = web_sys::window()?.location().hash().ok()?;
     let h = h.trim_start_matches('#').trim();
     (!h.is_empty()).then(|| h.to_string())
+}
+
+/// Below this width the picture uses its phone layout (matches the CSS breakpoint).
+const NARROW_PX: f64 = 52.0 * 16.0;
+
+pub fn is_narrow() -> bool {
+    web_sys::window()
+        .and_then(|w| w.inner_width().ok())
+        .and_then(|v| v.as_f64())
+        .is_some_and(|w| w <= NARROW_PX)
+}
+
+/// Queue `HashChanged` and `Narrow` events from the window.
+fn listen_to_window(tx: mpsc::UnboundedSender<Event>) {
+    use wasm_bindgen::closure::Closure;
+    use wasm_bindgen::{JsCast, JsValue};
+    let Some(w) = web_sys::window() else { return };
+    let tx_hash = tx.clone();
+    let on_hash = Closure::<dyn FnMut()>::new(move || {
+        let _ = tx_hash.unbounded_send(Event::HashChanged(location_hash().unwrap_or_default()));
+    });
+    let _ = w.add_event_listener_with_callback("hashchange", on_hash.as_ref().unchecked_ref());
+    on_hash.forget();
+    // This page runs in a frame of the node's shell page, whose address bar the user edits. The shell
+    // forwards a changed fragment as a message: { __freenet_shell__: true, type: "hash", hash: "#..." }.
+    let tx_msg = tx.clone();
+    let on_message = Closure::<dyn FnMut(JsValue)>::new(move |ev: JsValue| {
+        let get = |o: &JsValue, k: &str| js_sys::Reflect::get(o, &k.into()).unwrap_or(JsValue::UNDEFINED);
+        let from_shell = web_sys::window()
+            .and_then(|w| w.parent().ok().flatten())
+            .is_some_and(|parent| js_sys::Object::is(&get(&ev, "source"), &parent));
+        let data = get(&ev, "data");
+        if from_shell
+            && get(&data, "__freenet_shell__").as_bool() == Some(true)
+            && get(&data, "type").as_string().as_deref() == Some("hash")
+        {
+            if let Some(h) = get(&data, "hash").as_string() {
+                let _ = tx_msg.unbounded_send(Event::HashChanged(h.trim_start_matches('#').trim().to_string()));
+            }
+        }
+    });
+    let _ = w.add_event_listener_with_callback("message", on_message.as_ref().unchecked_ref());
+    on_message.forget();
+    let last = Rc::new(RefCell::new(is_narrow()));
+    let on_resize = Closure::<dyn FnMut()>::new(move || {
+        let now = is_narrow();
+        if *last.borrow() != now {
+            *last.borrow_mut() = now;
+            let _ = tx.unbounded_send(Event::Narrow(now));
+        }
+    });
+    let _ = w.add_event_listener_with_callback("resize", on_resize.as_ref().unchecked_ref());
+    on_resize.forget();
 }
 
 pub fn now_ms() -> u64 {
@@ -148,6 +217,7 @@ pub fn connect(app: ContractInstanceId) -> Result<mpsc::UnboundedReceiver<Event>
     TX.with(|t| *t.borrow_mut() = Some(tx.clone()));
     APP_ID.with(|a| *a.borrow_mut() = Some(app));
     let ws = web_sys::WebSocket::new(&ws_url()).map_err(|e| format!("cannot open a connection: {e:?}"))?;
+    listen_to_window(tx.clone());
     let (tx_msg, tx_err, tx_open) = (tx.clone(), tx.clone(), tx);
     let api = WebApi::start(
         ws.clone(),
@@ -176,8 +246,8 @@ async fn send(req: ClientRequest<'static>) -> Result<(), String> {
     let api = API.with(|a| a.clone());
     let mut guard = api.lock().await;
     match guard.as_mut() {
-        Some(api) => api.send(req).await.map_err(|e| format!("cannot reach your Freenet node: {e}")),
-        None => Err("not connected to your Freenet node".to_string()),
+        Some(api) => api.send(req).await.map_err(|e| format!("Cannot reach your Freenet node.\n{e}")),
+        None => Err("Not connected to your Freenet node.".to_string()),
     }
 }
 
@@ -187,8 +257,12 @@ pub fn route_response(resp: &HostResponse) -> bool {
     match resp {
         HostResponse::DelegateResponse { values, .. } => {
             DELEGATE_WAIT.with(|w| {
-                if let Some(tx) = w.borrow_mut().take() {
-                    let _ = tx.send(Ok(values.clone()));
+                if let Some((kind, tx)) = w.borrow().as_ref() {
+                    // An empty reply answers a registration only while one is pending; a late
+                    // one must not be taken for the answer to a request, nor the reverse.
+                    if values.is_empty() == (*kind == DelegateWait::Register) {
+                        let _ = tx.unbounded_send(Ok(values.clone()));
+                    }
                 }
             });
             true
@@ -197,7 +271,7 @@ pub fn route_response(resp: &HostResponse) -> bool {
             let id = key.id().encode();
             PUT_WAIT.with(|w| {
                 if let Some(tx) = w.borrow_mut().remove(&id) {
-                    let _ = tx.send(());
+                    let _ = tx.send(Ok(()));
                 }
             });
             true
@@ -219,20 +293,53 @@ pub fn route_response(resp: &HostResponse) -> bool {
 }
 
 /// Called by the event loop on a request error. Fails a pending delegate call
-/// when the error names a delegate, otherwise the pending UPDATE, if any.
-pub fn route_failure(msg: &str) {
+/// when the error names a delegate, otherwise the pending UPDATE, otherwise the
+/// pending PUT (each is single-in-flight, so the error can be attributed).
+/// Returns true if some pending call took it.
+pub fn route_failure(msg: &str) -> bool {
     if msg.to_lowercase().contains("delegate") {
-        DELEGATE_WAIT.with(|w| {
-            if let Some(tx) = w.borrow_mut().take() {
-                let _ = tx.send(Err(msg.to_string()));
-            }
+        return DELEGATE_WAIT.with(|w| match w.borrow().as_ref() {
+            Some((_, tx)) => tx.unbounded_send(Err(msg.to_string())).is_ok(),
+            None => false,
         });
-    } else {
-        UPDATE_WAIT.with(|w| {
-            if let Some((_, tx)) = w.borrow_mut().take() {
-                let _ = tx.send(Err(msg.to_string()));
-            }
-        });
+    }
+    let update = UPDATE_WAIT.with(|w| w.borrow_mut().take());
+    if let Some((_, tx)) = update {
+        let _ = tx.send(Err(msg.to_string()));
+        return true;
+    }
+    PUT_WAIT.with(|w| {
+        let mut w = w.borrow_mut();
+        let Some(id) = w.keys().next().cloned() else { return false };
+        if let Some(tx) = w.remove(&id) {
+            let _ = tx.send(Err(msg.to_string()));
+        }
+        true
+    })
+}
+
+/// The group a request is about, if it names one.
+fn request_group(req: &Request) -> Option<&[u8]> {
+    match req {
+        Request::CreateIdentity { group } | Request::GetIdentity { group } | Request::Sign { group, .. } => Some(group),
+        _ => None,
+    }
+}
+
+/// Is `resp` the answer to `req`? A reply that arrives after its own request timed
+/// out must not be taken for the answer to the next one (a late Identity for group
+/// X stored as the key for group Y).
+fn answers(req: &Request, resp: &Response) -> bool {
+    match (req, resp) {
+        (_, Response::Error(_)) => true,
+        (Request::ListGroups, Response::Groups(_)) => true,
+        (Request::CreateGroup, Response::Identity { .. }) => true,
+        (
+            Request::CreateIdentity { .. } | Request::GetIdentity { .. },
+            Response::Identity { group, .. } | Response::MaybeIdentity { group, .. },
+        ) => request_group(req) == Some(group.as_slice()),
+        (Request::Sign { .. }, Response::Signature { group, .. }) => request_group(req) == Some(group.as_slice()),
+        _ => false,
     }
 }
 
@@ -242,16 +349,20 @@ pub async fn register_delegate() -> Result<(), String> {
     let (container, _, _) = delegate_container(&app);
     let lock = DELEGATE_LOCK.with(|l| l.clone());
     let _guard = lock.lock().await;
-    let (tx, rx) = oneshot::channel();
-    DELEGATE_WAIT.with(|w| *w.borrow_mut() = Some(tx));
-    send(ClientRequest::DelegateOp(DelegateRequest::RegisterDelegate {
+    let (tx, mut rx) = mpsc::unbounded();
+    DELEGATE_WAIT.with(|w| *w.borrow_mut() = Some((DelegateWait::Register, tx)));
+    let sent = send(ClientRequest::DelegateOp(DelegateRequest::RegisterDelegate {
         delegate: container,
         cipher: [0u8; 32],
         nonce: [0u8; 24],
     }))
-    .await?;
+    .await;
+    if let Err(e) = sent {
+        DELEGATE_WAIT.with(|w| w.borrow_mut().take());
+        return Err(e);
+    }
     // The node answers a register with an empty DelegateResponse. Carry on if it does not.
-    let _ = with_timeout(REGISTER_TIMEOUT, rx).await;
+    let _ = with_timeout(REGISTER_TIMEOUT, rx.next()).await;
     DELEGATE_WAIT.with(|w| w.borrow_mut().take());
     Ok(())
 }
@@ -262,8 +373,8 @@ pub async fn delegate(req: Request) -> Result<Response, String> {
     let (_, key, params) = delegate_container(&app);
     let lock = DELEGATE_LOCK.with(|l| l.clone());
     let _guard = lock.lock().await;
-    let (tx, rx) = oneshot::channel();
-    DELEGATE_WAIT.with(|w| *w.borrow_mut() = Some(tx));
+    let (tx, mut rx) = mpsc::unbounded();
+    DELEGATE_WAIT.with(|w| *w.borrow_mut() = Some((DelegateWait::Request, tx)));
     let msg = ApplicationMessage::new(req.to_bytes());
     let sent = send(ClientRequest::DelegateOp(DelegateRequest::ApplicationMessages {
         key,
@@ -275,31 +386,44 @@ pub async fn delegate(req: Request) -> Result<Response, String> {
         DELEGATE_WAIT.with(|w| w.borrow_mut().take());
         return Err(e);
     }
-    let reply = with_timeout(DELEGATE_TIMEOUT, rx).await;
-    DELEGATE_WAIT.with(|w| w.borrow_mut().take());
-    let values = match reply {
-        None => return Err("your identity delegate did not answer in time".to_string()),
-        Some(Err(_)) => return Err("your identity delegate request was cancelled".to_string()),
-        Some(Ok(Err(e))) => return Err(format!("your identity delegate refused the request: {e}")),
-        Some(Ok(Ok(v))) => v,
-    };
-    for v in values {
-        if let OutboundDelegateMsg::ApplicationMessage(m) = v {
-            return Response::from_bytes(&m.payload).map_err(|e| format!("unreadable delegate reply: {e}"));
+    // Keep waiting through replies that are not ours, until the time runs out.
+    let wait = async {
+        loop {
+            let values = match rx.next().await {
+                None => return Err("Your Freenet identity request was cancelled.".to_string()),
+                Some(Err(e)) => return Err(format!("Your Freenet node refused the identity request.\n{e}")),
+                Some(Ok(v)) => v,
+            };
+            for v in values {
+                if let OutboundDelegateMsg::ApplicationMessage(m) = v {
+                    match Response::from_bytes(&m.payload) {
+                        Ok(r) if answers(&req, &r) => return Ok(r),
+                        Ok(_) => {} // an answer to an earlier request that timed out
+                        Err(e) => {
+                            return Err(format!("Your Freenet identity sent a reply this page cannot read.\n{e}"))
+                        }
+                    }
+                }
+            }
         }
-    }
-    Err("your identity delegate sent an empty reply".to_string())
+    };
+    let reply = with_timeout(DELEGATE_TIMEOUT, wait).await;
+    DELEGATE_WAIT.with(|w| w.borrow_mut().take());
+    reply.unwrap_or_else(|| Err("Your Freenet identity did not answer in time.".to_string()))
 }
 
 /// Store a brand-new group and subscribe to it. Waits for the node's answer.
 pub async fn put_group(params: &GroupParams, state: Vec<u8>) -> Result<(), String> {
     let key = contract_key(params);
+    let id = key.id().encode();
+    let lock = PUT_LOCK.with(|l| l.clone());
+    let _guard = lock.lock().await;
     let container = ContractContainer::from(ContractWasmAPIVersion::V1(WrappedContract::new(
         Arc::new(CODE.with(|c| c.clone())),
         Parameters::from(params.to_bytes().to_vec()),
     )));
     let (tx, rx) = oneshot::channel();
-    PUT_WAIT.with(|w| w.borrow_mut().insert(key.id().encode(), tx));
+    PUT_WAIT.with(|w| w.borrow_mut().insert(id.clone(), tx));
     let sent = send(ClientRequest::ContractOp(ContractRequest::Put {
         contract: container,
         state: WrappedState::new(state),
@@ -309,14 +433,15 @@ pub async fn put_group(params: &GroupParams, state: Vec<u8>) -> Result<(), Strin
     }))
     .await;
     if let Err(e) = sent {
-        PUT_WAIT.with(|w| w.borrow_mut().remove(&key.id().encode()));
+        PUT_WAIT.with(|w| w.borrow_mut().remove(&id));
         return Err(e);
     }
     let r = with_timeout(PUT_TIMEOUT, rx).await;
-    PUT_WAIT.with(|w| w.borrow_mut().remove(&key.id().encode()));
+    PUT_WAIT.with(|w| w.borrow_mut().remove(&id));
     match r {
-        Some(Ok(())) => Ok(()),
-        _ => Err("the network did not confirm the new group in time; check your Freenet node and try again".to_string()),
+        Some(Ok(Ok(()))) => Ok(()),
+        Some(Ok(Err(e))) => Err(format!("The network did not accept the new group.\n{e}")),
+        _ => Err("The network did not confirm the new group in time.".to_string()),
     }
 }
 
@@ -352,7 +477,7 @@ pub async fn update_group(params: &GroupParams, delta: Vec<u8>) -> Result<(), St
     UPDATE_WAIT.with(|w| w.borrow_mut().take());
     match r {
         Some(Ok(Ok(()))) => Ok(()),
-        Some(Ok(Err(e))) => Err(format!("your Freenet node rejected the change: {e}")),
-        _ => Err("your Freenet node did not confirm the change in time; it may not have been saved".to_string()),
+        Some(Ok(Err(e))) => Err(format!("Your Freenet node did not accept the change.\n{e}")),
+        _ => Err("Your Freenet node did not confirm the change in time, so it may not have been saved.".to_string()),
     }
 }
