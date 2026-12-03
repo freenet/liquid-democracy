@@ -117,6 +117,30 @@ fn handle_inner<S: SecretStore + ?Sized>(
             Ok(Response::Signature { group, public_key: Vk::from_signing_key(&sk), signature })
         }
         Request::Export { .. } => Err(ErrorKind::BadRequest("export is handled by the entry point".into())),
+        Request::CreateGroup => {
+            let seed = rng(32);
+            let nonce = rng(16);
+            if seed.len() != 32 || seed.iter().all(|b| *b == 0) || nonce.len() != 16 || nonce.iter().all(|b| *b == 0) {
+                return Err(ErrorKind::BadRandomness);
+            }
+            let sk = SigningKey::from_bytes(&seed.clone().try_into().expect("length checked"));
+            let params = GroupParams {
+                owner: Vk::from_signing_key(&sk),
+                nonce: nonce.try_into().expect("length checked"),
+            };
+            let group = params.to_bytes().to_vec();
+            if store.has_secret(&sk_key(&group)) {
+                // A fresh key and nonce cannot collide with a stored group; refuse rather than overwrite.
+                return Err(ErrorKind::Storage("generated group already exists".into()));
+            }
+            if !store.set_secret(&sk_key(&group), &seed) {
+                return Err(ErrorKind::Storage("could not write key".into()));
+            }
+            let mut index = load_index(store)?;
+            index.push(group.clone());
+            save_index(store, &index)?;
+            Ok(Response::Identity { group, public_key: params.owner })
+        }
     }
 }
 
@@ -162,6 +186,31 @@ mod tests {
             Response::Identity { public_key, .. } => public_key,
             other => panic!("{other:?}"),
         }
+    }
+
+    #[test]
+    fn create_group_owns_the_group_and_can_sign_for_it() {
+        let mut store = MapStore::default();
+        let mut rng = counter_rng();
+        let Response::Identity { group, public_key } = handle(&mut store, &mut rng, Request::CreateGroup) else {
+            panic!("expected identity");
+        };
+        let params = GroupParams::from_bytes(&group).unwrap();
+        assert_eq!(params.owner, public_key, "the new key owns the group");
+        // Listed, and usable to sign the owner's own records for that group.
+        let Response::Groups(groups) = handle(&mut store, &mut rng, Request::ListGroups) else { panic!() };
+        assert_eq!(groups, vec![(group.clone(), public_key)]);
+        let payload = ld_common::SignedMeta::signing_bytes(&params, "Garden");
+        let Response::Signature { signature, .. } = handle(&mut store, &mut rng, Request::Sign { group: group.clone(), payload: payload.clone() }) else {
+            panic!("expected signature");
+        };
+        assert!(ld_common::verify(&public_key, &payload, &signature));
+        // A second call makes a different group, never reusing the first.
+        let Response::Identity { group: g2, .. } = handle(&mut store, &mut rng, Request::CreateGroup) else { panic!() };
+        assert_ne!(g2, group);
+        // Zero randomness is refused.
+        let mut zero = |n: usize| vec![0u8; n];
+        assert_eq!(handle(&mut store, &mut zero, Request::CreateGroup), Response::Error(ErrorKind::BadRandomness));
     }
 
     #[test]

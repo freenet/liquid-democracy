@@ -22,6 +22,11 @@ pub enum Request {
     /// Carry-forward export for a successor delegate (freenet-migrate). The
     /// reply is freenet-migrate's `ExportedSecrets` CBOR, not a `Response`.
     Export { source_generation: u32 },
+    /// Start a new group owned by this device: generate a fresh key and a
+    /// random 16-byte nonce, store the key under the resulting parameters
+    /// (`owner = key`, `nonce`), and return them as an `Identity`. A group's
+    /// parameters contain its owner's key, so the key must exist first.
+    CreateGroup,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
