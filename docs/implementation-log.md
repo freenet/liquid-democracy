@@ -223,7 +223,36 @@ next version from the first release, or every user's keys are lost at the first
 upgrade. Removing the 32-proposal limit: without a limit the group's state, which
 every reader downloads, could be grown without bound by one member.
 
-## Next
+## 05:50 Fixes, and a test that drives real browsers
 
-The interface fixes, a saved browser test that reruns the whole scenario, and a
-watch-only view so the video can show the demo group in a browser.
+Every finding was fixed except the two declined above. The largest changes:
+signing and sending now carry on even if you leave the screen; the page ignores
+a reply meant for an earlier request; an update it cannot apply makes it fetch
+the whole group again; and anyone with the link who is not a member sees the
+group read-only, so the video can show the command-line demo group in a browser.
+
+The picture was reworked from the newcomer review: someone who voted
+themselves reads "No (own vote)" and their unused arrow is visible in both
+themes; members who are not counted say whether they have no vote yet or are in
+a loop; the legend lists only what is in the picture; and the sentence under
+your vote says where it ended up ("Your vote counts 2 times: yours and Bob's").
+Choosing a representative who already relies on you asks first, because it
+makes a loop.
+
+The browser test is now part of the repository (`scripts/e2e-ui.sh`). It starts
+a fresh local network, publishes the app, and drives five browsers: the four
+people of the specification's scenario, each on their own node, plus a watcher
+who is not a member. It checks 3 Yes / 1 No and then 2 Yes / 2 No on every page,
+that the watcher sees the same, that a reloaded page comes back, that a loop and
+an unresolved member are counted correctly, and that no browser logged a single
+error.
+
+Final check, on the committed code: the test suites, Freenet's merge checker
+(32 cases, all held), the demo (3-1, then 2-2) and the five-node
+synchronization test all pass.
+
+## What is left for a person to decide
+
+Where the source and contact details shown in the footer point, the name and
+visibility of a public repository, and whether and when to publish the app on
+the real Freenet network, with which key.
