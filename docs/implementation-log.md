@@ -159,7 +159,30 @@ whose key is stolen can have their vote frozen by the thief; if a rename feature
 were ever added it would need the same "newest wins" counter as votes; and each
 member can add up to 32 proposals, so state grows with the number of members.
 
+## 00:30 The web interface and the picture
+
+The interface was specified on one page before an agent built it: one screen,
+no settings, wording for someone who has never heard of liquid democracy, and a
+picture as the centrepiece. The picture puts members around a circle (Freenet's
+ring motif) in a fixed order, so nobody jumps around when votes change. An arrow
+means "lets this person vote for them". On a proposal, direct voters are filled
+in and labelled Yes or No (never colour alone), a circle grows with the number of
+votes that end there and says "x3", an arrow carrying a vote is drawn in that
+vote's colour, and the arrow of someone who voted themselves turns dashed and
+faded. Members whose chain ends nowhere, or loops, are hollow and say "not
+counted".
+
+The page never counts votes itself: it calls the same counting code as the
+contract tests and the command line tool. It never holds a key either: every
+action is signed by the identity delegate on the user's own node.
+
+It was tested the way a viewer would use it: four separate browsers, each
+talking to its own node on the local network. Carol started a group, the others
+joined by link, Carol pasted in their join codes, and each page switched to the
+group by itself. After the delegations and votes every page showed 3 Yes, 1 No;
+after Alice voted No every page showed 2 Yes, 2 No. No browser logged an error.
+
 ## Next
 
-The web interface and the delegation picture, then a full review of the whole
-app.
+A full review of the whole app, by several reviewers with different briefs plus
+Codex, then fixes.
