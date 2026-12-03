@@ -1,5 +1,5 @@
 [workspace]
-members = ["common", "contracts/group"]
+members = ["common", "contracts/group", "delegates/identity-api", "delegates/identity"]
 # The UI is a separate workspace member added once it exists (built with dx).
 resolver = "2"
 

@@ -1,0 +1,25 @@
+[package]
+name = "ld-identity-delegate"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Liquid democracy identity delegate: holds one Ed25519 key per group and signs only app-shaped payloads"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+freenet-stdlib.workspace = true
+freenet-migrate = { version = "0.8", default-features = false, features = ["delegate"] }
+ed25519-dalek.workspace = true
+ciborium.workspace = true
+ld-common.workspace = true
+ld-identity-api = { path = "../identity-api" }
+
+# Do not add `rand` or `getrandom`: the delegate runtime has no getrandom
+# backend. Randomness comes from freenet_stdlib::rand::rand_bytes.
+
+[features]
+# The #[delegate] macro emits the wasm `process` export only under this feature.
+default = ["freenet-main-delegate"]
+freenet-main-delegate = []

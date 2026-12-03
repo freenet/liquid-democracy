@@ -1,0 +1,11 @@
+[package]
+name = "ld-identity-api"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Request/response types for the liquid-democracy identity delegate (usable from the UI and CLI)"
+
+[dependencies]
+serde.workspace = true
+ciborium.workspace = true
+ld-common.workspace = true
