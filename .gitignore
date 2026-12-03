@@ -1,3 +1,4 @@
 target/
 /node-data/
 *.swp
+.claude/
