@@ -35,6 +35,7 @@ const DELEGATE_WASM: &[u8] = include_bytes!("../../published/ld_identity_delegat
 const DELEGATE_TIMEOUT: Duration = Duration::from_secs(20);
 const REGISTER_TIMEOUT: Duration = Duration::from_secs(10);
 const PUT_TIMEOUT: Duration = Duration::from_secs(60);
+const UPDATE_TIMEOUT: Duration = Duration::from_secs(30);
 
 pub enum Event {
     Open,
@@ -44,6 +45,7 @@ pub enum Event {
 }
 
 type DelegateReply = Result<Vec<OutboundDelegateMsg>, String>;
+type UpdateWaiter = (String, oneshot::Sender<Result<(), String>>);
 
 thread_local! {
     static TX: RefCell<Option<mpsc::UnboundedSender<Event>>> = const { RefCell::new(None) };
@@ -51,6 +53,9 @@ thread_local! {
     static DELEGATE_LOCK: Rc<AsyncMutex<()>> = Rc::new(AsyncMutex::new(()));
     static DELEGATE_WAIT: RefCell<Option<oneshot::Sender<DelegateReply>>> = const { RefCell::new(None) };
     static PUT_WAIT: RefCell<HashMap<String, oneshot::Sender<()>>> = RefCell::new(HashMap::new());
+    // One UPDATE in flight at a time, so a node error can be attributed to it.
+    static UPDATE_LOCK: Rc<AsyncMutex<()>> = Rc::new(AsyncMutex::new(()));
+    static UPDATE_WAIT: RefCell<Option<UpdateWaiter>> = const { RefCell::new(None) };
     static APP_ID: RefCell<Option<ContractInstanceId>> = const { RefCell::new(None) };
     static CODE: ContractCode<'static> = ContractCode::from(GROUP_WASM);
 }
@@ -197,16 +202,34 @@ pub fn route_response(resp: &HostResponse) -> bool {
             });
             true
         }
+        HostResponse::ContractResponse(ContractResponse::UpdateResponse { key, .. }) => {
+            let id = key.id().encode();
+            UPDATE_WAIT.with(|w| {
+                let mut w = w.borrow_mut();
+                if w.as_ref().is_some_and(|(waiting, _)| *waiting == id) {
+                    if let Some((_, tx)) = w.take() {
+                        let _ = tx.send(Ok(()));
+                    }
+                }
+            });
+            true
+        }
         _ => false,
     }
 }
 
 /// Called by the event loop on a request error. Fails a pending delegate call
-/// when the error names a delegate.
+/// when the error names a delegate, otherwise the pending UPDATE, if any.
 pub fn route_failure(msg: &str) {
     if msg.to_lowercase().contains("delegate") {
         DELEGATE_WAIT.with(|w| {
             if let Some(tx) = w.borrow_mut().take() {
+                let _ = tx.send(Err(msg.to_string()));
+            }
+        });
+    } else {
+        UPDATE_WAIT.with(|w| {
+            if let Some((_, tx)) = w.borrow_mut().take() {
                 let _ = tx.send(Err(msg.to_string()));
             }
         });
@@ -308,10 +331,28 @@ pub async fn get_group(params: &GroupParams) -> Result<(), String> {
     .await
 }
 
+/// Send a delta and wait until the node confirms it accepted the update.
 pub async fn update_group(params: &GroupParams, delta: Vec<u8>) -> Result<(), String> {
-    send(ClientRequest::ContractOp(ContractRequest::Update {
-        key: contract_key(params),
+    let key = contract_key(params);
+    let id = key.id().encode();
+    let lock = UPDATE_LOCK.with(|l| l.clone());
+    let _guard = lock.lock().await;
+    let (tx, rx) = oneshot::channel();
+    UPDATE_WAIT.with(|w| *w.borrow_mut() = Some((id, tx)));
+    let sent = send(ClientRequest::ContractOp(ContractRequest::Update {
+        key,
         data: UpdateData::Delta(delta.into()),
     }))
-    .await
+    .await;
+    if let Err(e) = sent {
+        UPDATE_WAIT.with(|w| w.borrow_mut().take());
+        return Err(e);
+    }
+    let r = with_timeout(UPDATE_TIMEOUT, rx).await;
+    UPDATE_WAIT.with(|w| w.borrow_mut().take());
+    match r {
+        Some(Ok(Ok(()))) => Ok(()),
+        Some(Ok(Err(e))) => Err(format!("your Freenet node rejected the change: {e}")),
+        _ => Err("your Freenet node did not confirm the change in time; it may not have been saved".to_string()),
+    }
 }

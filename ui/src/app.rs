@@ -280,16 +280,20 @@ async fn join_group(link: String, name: String) -> Result<(), String> {
     Ok(())
 }
 
-/// Apply a signed change locally and send it to the network as an UPDATE delta.
+/// Send a signed change to the network as an UPDATE delta, and show it only
+/// once the node has accepted it.
 async fn submit(p: &GroupParams, delta: GroupDelta) -> Result<(), String> {
-    let skipped = with_view(p, |v| match &mut v.state {
-        Some(s) => Ok(s.apply_delta(p, &delta)),
-        None => Err("The group has not loaded yet.".to_string()),
-    })?;
-    if skipped > 0 {
+    let (mut trial, _) = state_and_me(p)?;
+    if trial.apply_delta(p, &delta) > 0 {
         return Err("The change did not verify, so it was not sent.".to_string());
     }
-    api::update_group(p, delta.to_bytes()).await
+    api::update_group(p, delta.to_bytes()).await?;
+    with_view(p, |v| {
+        if let Some(s) = &mut v.state {
+            s.apply_delta(p, &delta);
+        }
+    });
+    Ok(())
 }
 
 fn state_and_me(p: &GroupParams) -> Result<(GroupState, Vk), String> {
@@ -596,10 +600,11 @@ fn Waiting(params: GroupParams, me: Vk, state: GroupState, back: Element) -> Ele
     let owner_name = explain::member_name(&state, &params.owner);
     let stored = JOIN_NAMES().get(&params).cloned();
     let mut name_in = use_signal(String::new);
-    let name = stored.or_else(|| {
-        let n = name_in();
-        valid_line(&n, MAX_MEMBER_NAME).then(|| n.trim().to_string())
-    });
+    // The code is shown only after the name is confirmed, so it is never built
+    // from a half-typed name.
+    let mut confirmed = use_signal(|| None::<String>);
+    let typed_ok = valid_line(&name_in(), MAX_MEMBER_NAME);
+    let name = stored.or(confirmed());
     let code = name.map(|n| JoinCode { member: me, name: n }.encode());
     rsx! {
         div { class: "ld-stack",
@@ -616,6 +621,12 @@ fn Waiting(params: GroupParams, me: Vk, state: GroupState, back: Element) -> Ele
                         p { "To rebuild your join code, type the name you want to appear in this group." }
                         input { class: "fn-field", "data-testid": "rejoin-name", value: "{name_in}", maxlength: "{MAX_MEMBER_NAME}",
                             oninput: move |e| name_in.set(e.value()) }
+                        div {
+                            button { class: "fn-button", "data-testid": "rejoin-confirm", disabled: !typed_ok,
+                                onclick: move |_| confirmed.set(Some(name_in().trim().to_string())),
+                                "Show my join code"
+                            }
+                        }
                     },
                 }
                 p { class: "ld-waiting", role: "status", "Waiting for {owner_name} to add you\u{2026} This page switches to the group by itself when they do." }
