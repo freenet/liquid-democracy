@@ -131,7 +131,7 @@ one that made the change. A second script has members act at the same time on
 four different nodes (proposals, a delegation cycle, a vote changed twice in
 quick succession, a withdrawal); all five nodes ended with byte-identical state.
 
-The test suite (48 tests) passed, the fuzzer exercised the 32-proposal limit
+The test suite (48 integration tests at that point) passed, the fuzzer exercised the 32-proposal limit
 67 times in 200 random cases, and Freenet's own merge checker (`fdev
 verify-merge`) ran 32 cases on generated states: all held, none inconclusive.
 
@@ -182,7 +182,48 @@ joined by link, Carol pasted in their join codes, and each page switched to the
 group by itself. After the delegations and votes every page showed 3 Yes, 1 No;
 after Alice voted No every page showed 2 Yes, 2 No. No browser logged an error.
 
+## 01:15 The final review
+
+With everything working, the whole app was reviewed again by four reviewers
+that had not written it, each with a different brief: one hunting for bugs,
+one checking every line of the specification and whether each test could
+actually fail, one using the app as a first-time visitor would, and Codex.
+
+None found a flaw in the counting or in the contract. What they found was in
+the parts a person touches:
+
+- **Codex:** the page showed a vote as cast the moment it was signed, before the
+  node had accepted it, so a rejected vote stayed on screen. Now a change
+  appears only once the node confirms it.
+- **The bug hunt:** a vote could be lost if you clicked away while it was being
+  signed, because the work was tied to the part of the page you left; a reply
+  from the identity delegate that arrived late could be handed to the next
+  request; and an update the page could not apply was dropped instead of
+  triggering a fresh copy of the group. On the command line, a vote that lost to
+  a newer one cast on another machine was still reported as cast, and a member
+  could name a proposal after the first letters of another proposal's id to
+  capture votes meant for it. A join code pasted into the wrong group would
+  admit a member nobody could sign for there; join codes from the web app now
+  name their group.
+- **The newcomer:** the picture showed "x3" but nothing said in words where the
+  votes ended up; an overridden delegation was only explained on hover, which a
+  video viewer cannot do; labels were too small on a phone; "not counted" was
+  used both for "hasn't voted yet" and "caught in a loop"; picking a
+  representative who already delegates to you made a loop without warning; and
+  a browser opening the demo group could not see it at all, because watching
+  required joining.
+- **The specification check:** every requirement was delivered and every
+  required test could fail if the behaviour broke, but the browser test was
+  never saved in the repository, and the picture would overlap at 20 members
+  if two neighbours both carried many votes.
+
+Two suggestions were declined, with reasons. Removing the delegate's key export:
+Freenet's guidance is that a delegate must be able to hand its keys to its own
+next version from the first release, or every user's keys are lost at the first
+upgrade. Removing the 32-proposal limit: without a limit the group's state, which
+every reader downloads, could be grown without bound by one member.
+
 ## Next
 
-A full review of the whole app, by several reviewers with different briefs plus
-Codex, then fixes.
+The interface fixes, a saved browser test that reruns the whole scenario, and a
+watch-only view so the video can show the demo group in a browser.
