@@ -1,0 +1,7 @@
+[toolchain]
+# Pinned: the contract and delegate keys are BLAKE3(BLAKE3(wasm) || params), so a
+# different rustc produces different WASM bytes and a different key. Same channel
+# as River and Delta.
+channel = "1.94.1"
+components = ["rustfmt", "clippy"]
+targets = ["wasm32-unknown-unknown"]

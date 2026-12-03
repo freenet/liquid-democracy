@@ -1,0 +1,25 @@
+[workspace]
+members = ["common", "contracts/group", "delegates/identity", "cli"]
+# The UI is a separate workspace member added once it exists (built with dx).
+resolver = "2"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "LGPL-3.0-only"
+
+[workspace.dependencies]
+serde = { version = "1.0", features = ["derive"] }
+ciborium = "0.2.2"
+ed25519-dalek = { version = "2.1.1", default-features = false, features = ["alloc"] }
+blake3 = { version = "1.5.3", default-features = false }
+bs58 = "0.5.1"
+freenet-stdlib = { version = "=0.12.2", features = ["contract"] }
+ld-common = { path = "common" }
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

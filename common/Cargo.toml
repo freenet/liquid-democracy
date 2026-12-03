@@ -1,0 +1,17 @@
+[package]
+name = "ld-common"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Liquid democracy on Freenet: shared state model, merge, and vote resolution"
+
+[dependencies]
+serde.workspace = true
+ciborium.workspace = true
+ed25519-dalek.workspace = true
+blake3.workspace = true
+bs58.workspace = true
+
+[dev-dependencies]
+rand = "0.8.5"
+ed25519-dalek = { version = "2.1.1", features = ["rand_core"] }
