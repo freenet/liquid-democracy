@@ -4,11 +4,11 @@
 # fails unless at least one case was conclusive and none violated a law.
 #
 # Usage: scripts/verify-merge.sh [output dir]
-#   default output dir: ~/code/scratch/d9013235/verify-merge
+#   default output dir: target/verify-merge
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-OUT="${1:-$HOME/code/scratch/d9013235/verify-merge}"
+OUT="${1:-$ROOT/target/verify-merge}"
 TARGET="${CARGO_TARGET_DIR:-$ROOT/target}"
 WASM="$TARGET/wasm32-unknown-unknown/release/ld_group_contract.wasm"
 

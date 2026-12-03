@@ -70,8 +70,8 @@ This is for informal experimentation, not for elections with real stakes.
   delegation. There is no secret ballot and no coercion resistance.
 - **No removal.** Members cannot be removed, and there are no deadlines or final
   results: a proposal is a continuously updated poll.
-- **Limits:** 32 proposals per member, titles up to 120 bytes, descriptions up to
-  2000 bytes, names up to 40 bytes.
+- **Limits:** 32 proposals per member, group names up to 80 bytes, titles up to
+  120 bytes, descriptions up to 2000 bytes, member names up to 40 bytes.
 - **You trust the web app's publisher.** Your keys live in the identity delegate
   on your own node, and only this web app can ask it to sign. But whoever holds
   the web app's publishing key can publish a new version of the page, and that
@@ -106,7 +106,8 @@ to Carol, Carol vote Yes and Dave vote No, and checks the result is 3 Yes / 1 No
 read through a different node. Then Alice votes No herself and it checks 2 Yes /
 2 No. The network is left running so you can open it in a browser.
 
-**The web app on the same network:**
+**The web app.** It needs a running local network: the one the demo left
+running, or a fresh one from `scripts/devnet.sh start`.
 
 ```sh
 scripts/publish-ui-local.sh 1     # publish to node 1; prints the URL on every node
@@ -132,6 +133,9 @@ the demo printed).
 every command in use.
 
 ## Tests
+
+`cargo test` covers the shared logic natively. The other two run the compiled
+contract: in Freenet's merge checker, and on real Freenet nodes.
 
 ```sh
 cargo test --workspace          # resolution, authorization, replay, merge laws, delegate, CLI, UI layout
