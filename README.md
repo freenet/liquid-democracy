@@ -72,3 +72,91 @@ This is for informal experimentation, not for elections with real stakes.
   results: a proposal is a continuously updated poll.
 - **Limits:** 32 proposals per member, titles up to 120 bytes, descriptions up to
   2000 bytes, names up to 40 bytes.
+- **You trust the web app's publisher.** Your keys live in the identity delegate
+  on your own node, and only this web app can ask it to sign. But whoever holds
+  the web app's publishing key can publish a new version of the page, and that
+  page could ask the delegate to sign any of your own records, or to export your
+  keys (the export exists so keys survive a future delegate upgrade). The same
+  is true of any app that keeps keys for a web page.
+- **A stolen key can freeze your vote.** Your newest vote wins by a counter you
+  sign. Someone holding your key can sign a vote with the largest possible
+  counter, which nothing can then replace.
+- **State grows with the group.** Each member can add 32 proposals and vote on
+  every proposal, so the number of records grows with the square of the group
+  size. It is designed and tested for groups of about 5 to 20.
+
+## Try it
+
+You need Rust (the pinned toolchain installs itself from `rust-toolchain.toml`),
+the `freenet` and `fdev` binaries, `dx` 0.7 (`cargo install dioxus-cli --version 0.7.10`),
+and Python 3 with `cryptography` (used to make the local network's keys).
+
+Everything below runs on a private network of Freenet nodes on your own machine
+(one gateway and four peers on 127.0.0.1). It never touches the public network.
+
+**The scripted demo** (the scenario from the specification, each person on their
+own node):
+
+```sh
+scripts/demo.sh            # add --step to pause before each step, e.g. while recording
+```
+
+It creates a group, admits Alice, Bob and Dave, has Alice delegate to Bob and Bob
+to Carol, Carol vote Yes and Dave vote No, and checks the result is 3 Yes / 1 No,
+read through a different node. Then Alice votes No herself and it checks 2 Yes /
+2 No. The network is left running so you can open it in a browser.
+
+**The web app on the same network:**
+
+```sh
+scripts/publish-ui-local.sh 1     # publish to node 1; prints the URL on every node
+```
+
+Open the printed URL for node 1 (Alice), 2 (Bob), 3 (Carol) and 4 (Dave) in
+separate browser windows, or private windows, since each node holds its own
+keys. Use it by hand:
+
+1. On one node, **Start a group** with your name. Copy the group link.
+2. On another node, paste the link into **Join a group** with a name. You get a
+   join code; send it to the creator.
+3. The creator pastes it into **Add a member**. The newcomer's page switches to
+   the group by itself.
+4. Propose something, pick a representative, vote, and watch the picture and
+   the totals update on every page.
+
+Stop the network with `scripts/devnet.sh stop` (with the same `LD_DEVNET_DIR`
+the demo printed).
+
+**The command-line client:** `cargo run -p ldctl -- --help`. Each command takes
+`--node ws://127.0.0.1:<port>/...` and `--key <file>`; `scripts/demo.sh` shows
+every command in use.
+
+## Tests
+
+```sh
+cargo test --workspace          # resolution, authorization, replay, merge laws, delegate, CLI, UI layout
+scripts/verify-merge.sh         # Freenet's own merge checker (fdev verify-merge) on generated states
+scripts/sync-test.sh            # concurrent writes on four nodes; all five must converge to identical bytes
+```
+
+The merge-law tests build random valid states, including the 32-proposal limit
+and votes dropped with their proposal, and check on exact bytes that merging is
+idempotent, commutative and associative, and that applying deltas gives the same
+result as merging whole states.
+
+## Deploying to the real network
+
+Not done yet, on purpose. Before publishing:
+
+- Build the WASM only with `scripts/build-wasm.sh`. The contract's address is the
+  hash of its bytes, so a different build means a different address.
+- Choose and back up the key that publishes the web app. Its address is fixed by
+  that key; losing the key freezes the app at its last version.
+- Fill in the footer's source and contact details.
+
+Then `fdev website init <name>` once, and `fdev website publish` from a node on
+the real network, using `scripts/publish-ui-local.sh` as the template.
+
+## How it was built
+
+`docs/implementation-log.md` records the decisions, reviews and fixes in order.
