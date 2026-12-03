@@ -370,10 +370,20 @@ impl GroupState {
         GroupDelta { members: self.author_cert(&d.delegator), delegations: vec![d], ..Default::default() }
     }
 
+    /// Carries the voter's certificate, the proposal, and the proposal
+    /// author's certificate, so a peer that has seen none of them still
+    /// accepts the vote.
     pub fn delta_with_vote(&self, v: Vote) -> GroupDelta {
+        let proposal = self.proposals.get(&v.proposal).cloned();
+        let mut members = self.author_cert(&v.voter);
+        if let Some(p) = &proposal {
+            if p.author != v.voter {
+                members.extend(self.author_cert(&p.author));
+            }
+        }
         GroupDelta {
-            members: self.author_cert(&v.voter),
-            proposals: self.proposals.get(&v.proposal).cloned().into_iter().collect(),
+            members,
+            proposals: proposal.into_iter().collect(),
             votes: vec![v],
             ..Default::default()
         }

@@ -171,15 +171,69 @@ fn header(tag: &[u8], params: &GroupParams) -> Vec<u8> {
     buf
 }
 
-/// True if `payload` is something this app legitimately asks a key to sign
-/// for this group: one of the domain tags followed by the group's parameters.
+/// Longest signing payload this app ever produces (a proposal at the text
+/// limits, plus headers), with a little room.
+pub const MAX_SIGNABLE_PAYLOAD: usize = 4096;
+
+/// True if `payload` is one of this app's records for this group: a domain tag
+/// followed by the group's parameters. Use `is_signable_by` to also check the
+/// key that is about to sign it.
 pub fn is_signable_for(params: &GroupParams, payload: &[u8]) -> bool {
+    signable_tag(params, payload).is_some()
+}
+
+fn signable_tag(params: &GroupParams, payload: &[u8]) -> Option<&'static [u8]> {
+    if payload.len() > MAX_SIGNABLE_PAYLOAD {
+        return None;
+    }
     let p = params.to_bytes();
-    SIGNABLE_TAGS.iter().any(|tag| {
+    SIGNABLE_TAGS.iter().copied().find(|tag| {
         payload.len() >= tag.len() + p.len()
             && payload.starts_with(tag)
             && payload[tag.len()..tag.len() + p.len()] == p
     })
+}
+
+/// The signing gate the identity delegate applies: `payload` must be one of
+/// this app's records for this group, and `signer` must be the party that
+/// record type is signed by. Group metadata and member admissions only by the
+/// owner; proposals, delegations and votes only when the record names the
+/// signer as its author. A key can therefore never be made to sign a record
+/// that claims to be someone else's.
+pub fn is_signable_by(params: &GroupParams, signer: &Vk, payload: &[u8]) -> bool {
+    let Some(tag) = signable_tag(params, payload) else {
+        return false;
+    };
+    if tag == TAG_META || tag == TAG_MEMBER {
+        return *signer == params.owner;
+    }
+    // Proposal, delegation and vote bytes all start with the author's key.
+    let at = tag.len() + GroupParams::LEN;
+    payload.len() >= at + 32 && payload[at..at + 32] == signer.0
+}
+
+/// Bidirectional-text controls, which can make one name render as another.
+fn is_bidi_control(c: char) -> bool {
+    matches!(c, '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}')
+}
+
+/// A name or title: not blank, within `max` bytes, no control or bidi characters.
+pub fn valid_line(s: &str, max: usize) -> bool {
+    !s.trim().is_empty() && s.len() <= max && !s.chars().any(|c| c.is_control() || is_bidi_control(c))
+}
+
+/// A description: within `max` bytes; newlines and tabs allowed, no other
+/// control or bidi characters. May be empty.
+pub fn valid_text(s: &str, max: usize) -> bool {
+    s.len() <= max
+        && !s
+            .chars()
+            .any(|c| (c.is_control() && c != '\n' && c != '\t') || is_bidi_control(c))
+}
+
+/// True if `vk` is a usable Ed25519 public key (a valid point, not of small order).
+pub fn is_valid_key(vk: &Vk) -> bool {
+    VerifyingKey::from_bytes(&vk.0).map(|k| !k.is_weak()).unwrap_or(false)
 }
 
 /// The vote a member casts directly.
@@ -211,7 +265,7 @@ impl SignedMeta {
         b
     }
     pub fn verify(&self, params: &GroupParams) -> bool {
-        self.name.len() <= MAX_GROUP_NAME
+        valid_line(&self.name, MAX_GROUP_NAME)
             && verify(&params.owner, &Self::signing_bytes(params, &self.name), &self.sig)
     }
     pub fn create(params: &GroupParams, owner: &SigningKey, name: &str) -> Self {
@@ -236,7 +290,8 @@ impl MemberCert {
         b
     }
     pub fn verify(&self, params: &GroupParams) -> bool {
-        self.name.len() <= MAX_MEMBER_NAME
+        valid_line(&self.name, MAX_MEMBER_NAME)
+            && is_valid_key(&self.member)
             && verify(&params.owner, &Self::signing_bytes(params, &self.member, &self.name), &self.sig)
     }
     pub fn create(params: &GroupParams, owner: &SigningKey, member: Vk, name: &str) -> Self {
@@ -276,8 +331,8 @@ impl Proposal {
         ProposalId(*blake3::hash(signing_bytes).as_bytes())
     }
     pub fn verify(&self, params: &GroupParams) -> bool {
-        self.title.len() <= MAX_TITLE
-            && self.body.len() <= MAX_BODY
+        valid_line(&self.title, MAX_TITLE)
+            && valid_text(&self.body, MAX_BODY)
             && verify(
                 &self.author,
                 &Self::signing_bytes(params, &self.author, self.created, &self.title, &self.body),

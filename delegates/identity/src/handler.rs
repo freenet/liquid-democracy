@@ -2,13 +2,16 @@
 
 use ed25519_dalek::SigningKey;
 use freenet_migrate::SecretStore;
-use ld_common::{is_signable_for, sign, GroupParams, Vk};
+use ld_common::{is_signable_by, sign, GroupParams, Vk};
 use ld_identity_api::{ErrorKind, Request, Response};
 
 const SK_PREFIX: &[u8] = b"ld1:sk:";
 pub const INDEX_KEY: &[u8] = b"ld1:index";
 /// Every secret this delegate owns starts with this; used as the export scope.
 pub const NAMESPACE: &[u8] = b"ld1:";
+/// At most this many groups per node. Bounds the index and the export, which a
+/// page that kept creating identities could otherwise grow without limit.
+pub const MAX_GROUPS: usize = 256;
 
 fn sk_key(group: &[u8]) -> Vec<u8> {
     let mut k = SK_PREFIX.to_vec();
@@ -76,6 +79,9 @@ fn handle_inner<S: SecretStore + ?Sized>(
             let sk = match load_key(store, &group)? {
                 Some(sk) => sk,
                 None => {
+                    if index.len() >= MAX_GROUPS {
+                        return Err(ErrorKind::Storage(format!("this node already holds {MAX_GROUPS} group identities")));
+                    }
                     let seed = rng(32);
                     if seed.len() != 32 || seed.iter().all(|b| *b == 0) {
                         return Err(ErrorKind::BadRandomness);
@@ -109,15 +115,21 @@ fn handle_inner<S: SecretStore + ?Sized>(
         }
         Request::Sign { group, payload } => {
             let params = check_group(&group)?;
-            if !is_signable_for(&params, &payload) {
+            let sk = load_key(store, &group)?.ok_or(ErrorKind::NoIdentity)?;
+            // Only this app's records for this group, and only records this key
+            // is entitled to sign (its own, or member/meta records if it owns the group).
+            if !is_signable_by(&params, &Vk::from_signing_key(&sk), &payload) {
                 return Err(ErrorKind::NotSignable);
             }
-            let sk = load_key(store, &group)?.ok_or(ErrorKind::NoIdentity)?;
             let signature = sign(&sk, &payload);
             Ok(Response::Signature { group, public_key: Vk::from_signing_key(&sk), signature })
         }
         Request::Export { .. } => Err(ErrorKind::BadRequest("export is handled by the entry point".into())),
         Request::CreateGroup => {
+            let mut index = load_index(store)?;
+            if index.len() >= MAX_GROUPS {
+                return Err(ErrorKind::Storage(format!("this node already holds {MAX_GROUPS} group identities")));
+            }
             let seed = rng(32);
             let nonce = rng(16);
             if seed.len() != 32 || seed.iter().all(|b| *b == 0) || nonce.len() != 16 || nonce.iter().all(|b| *b == 0) {
@@ -136,7 +148,6 @@ fn handle_inner<S: SecretStore + ?Sized>(
             if !store.set_secret(&sk_key(&group), &seed) {
                 return Err(ErrorKind::Storage("could not write key".into()));
             }
-            let mut index = load_index(store)?;
             index.push(group.clone());
             save_index(store, &index)?;
             Ok(Response::Identity { group, public_key: params.owner })
@@ -326,6 +337,36 @@ mod tests {
         let g3 = params(3);
         let r = handle(&mut s, &mut rng, sign_req(&g3, vote_bytes(&g3, &pk)));
         assert_eq!(r, Response::Error(ErrorKind::NoIdentity));
+    }
+
+    #[test]
+    fn sign_refuses_records_that_name_someone_else_or_need_the_owner() {
+        let mut s = MapStore::default();
+        let mut rng = counter_rng();
+        let g = params(1); // owner is not this device's key
+        let pk = create(&mut s, &mut rng, &g);
+        let sign_req = |payload: Vec<u8>| Request::Sign { group: g.to_bytes().to_vec(), payload };
+        // A vote claiming to be cast by someone else.
+        let other = Vk([5; 32]);
+        assert_eq!(handle(&mut s, &mut rng, sign_req(vote_bytes(&g, &other))), Response::Error(ErrorKind::NotSignable));
+        // A delegation and a proposal naming someone else.
+        let d = ld_common::Delegation::signing_bytes(&g, &other, 1, Some(&pk));
+        assert_eq!(handle(&mut s, &mut rng, sign_req(d)), Response::Error(ErrorKind::NotSignable));
+        let p = ld_common::Proposal::signing_bytes(&g, &other, 1, "t", "b");
+        assert_eq!(handle(&mut s, &mut rng, sign_req(p)), Response::Error(ErrorKind::NotSignable));
+        // Member admission and group metadata: owner only.
+        let m = ld_common::MemberCert::signing_bytes(&g, &pk, "Me");
+        assert_eq!(handle(&mut s, &mut rng, sign_req(m)), Response::Error(ErrorKind::NotSignable));
+        let meta = ld_common::SignedMeta::signing_bytes(&g, "Group");
+        assert_eq!(handle(&mut s, &mut rng, sign_req(meta)), Response::Error(ErrorKind::NotSignable));
+        // Its own records are fine.
+        assert!(matches!(handle(&mut s, &mut rng, sign_req(vote_bytes(&g, &pk))), Response::Signature { .. }));
+        let own = ld_common::Delegation::signing_bytes(&g, &pk, 1, None);
+        assert!(matches!(handle(&mut s, &mut rng, sign_req(own)), Response::Signature { .. }));
+        // Oversized payload.
+        let mut big = vote_bytes(&g, &pk);
+        big.resize(ld_common::MAX_SIGNABLE_PAYLOAD + 1, 0);
+        assert_eq!(handle(&mut s, &mut rng, sign_req(big)), Response::Error(ErrorKind::NotSignable));
     }
 
     #[test]

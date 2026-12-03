@@ -56,10 +56,10 @@ pub fn admit(params: &GroupParams, state: &GroupState, owner: &KeyFile, code: &s
         return Err("only the group owner can admit members, and this key is not the owner's".into());
     }
     let jc = JoinCode::decode(code)?;
+    // Refuse any key that already has a certificate: a second cert for the same
+    // key with another name would let whoever sent the code rename that member.
     if let Some(existing) = state.members.get(&jc.member) {
-        if existing.name == jc.name {
-            return Err(format!("{} is already a member", jc.name));
-        }
+        return Err(format!("that key is already a member, as {}", existing.name));
     }
     let cert = MemberCert::create(params, &owner.key, jc.member, &jc.name);
     Ok(Write {
