@@ -251,8 +251,25 @@ Final check, on the committed code: the test suites, Freenet's merge checker
 (32 cases, all held), the demo (3-1, then 2-2) and the five-node
 synchronization test all pass.
 
-## What is left for a person to decide
+## 06:30 Published
 
-Where the source and contact details shown in the footer point, the name and
-visibility of a public repository, and whether and when to publish the app on
-the real Freenet network, with which key.
+Ian made the three remaining decisions: a public repository at
+`freenet/liquid-democracy`, a footer that links to it, and publication on the
+real Freenet network with a new key used only for this app.
+
+Before the first push, the whole history was checked for anything private:
+paths on the build machine, email addresses, session links and key material.
+The publish script refuses to run unless the code is exactly what `main` holds,
+the key file sits outside every repository with private permissions, and the
+built page contains no key material. A fresh copy of `main` rebuilt the
+contract and delegate byte for byte, so anyone can check that the published app
+was built from this source.
+
+The app was published through an ordinary peer started for the purpose, then
+checked in two separate browsers attached to two different peers on the live
+network: one person started a group, the other found it by link and was
+admitted, and both pages showed 2 Yes, then 1 Yes and 1 No after the second
+person voted themselves. Neither browser logged an error.
+
+The app's address: web-container contract
+`J52J2Q7grC4RM7FfrLkekGpxoE2aDY9PjHBd4XD6ysQS`.
