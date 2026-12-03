@@ -1,0 +1,114 @@
+/* App styles. Everything uses the semantic --fn-* tokens from the vendored design language, so light and dark follow prefers-color-scheme. */
+:root {
+  /* Yes: the success green. No: the warning amber, a warm tone clearly apart from green in both themes.
+     Votes are always also written as text (check Yes / cross No), never colour alone. */
+  --ld-yes: var(--fn-success);
+  --ld-no: var(--fn-warning);
+  --ld-grey: var(--fn-muted);
+}
+html, body { margin: 0; background: var(--fn-canvas); }
+.ld-app { min-height: 100vh; display: flex; flex-direction: column; }
+.ld-header { padding: var(--fn-space-4) var(--fn-space-6); border-bottom: 1px solid var(--fn-border); }
+.ld-brand { display: flex; align-items: center; gap: var(--fn-space-2); font-weight: 600; }
+.ld-brand-ring { fill: none; stroke: var(--fn-route); stroke-width: 1.25; }
+.ld-brand-dot { fill: var(--fn-node); }
+.ld-page { flex: 1; width: 100%; max-width: var(--fn-content-width); margin: 0 auto; padding: var(--fn-space-6); box-sizing: border-box; }
+.ld-footer { padding: var(--fn-space-4) var(--fn-space-6); border-top: 1px solid var(--fn-border); color: var(--fn-muted); font-size: var(--fn-size-sm); }
+.ld-footer p { margin: var(--fn-space-1) 0; }
+.ld-todo { font-style: italic; }
+.ld-stack { display: flex; flex-direction: column; gap: var(--fn-space-4); }
+.ld-stack > * { margin-top: 0; margin-bottom: 0; }
+.ld-app h1, .ld-app h2 { margin: 0; }
+.ld-app h2 { font-size: var(--fn-size-lg); }
+.ld-title { font-size: var(--fn-size-2xl); max-width: 26ch; }
+.ld-lede { font-size: var(--fn-size-lg); max-width: 56ch; color: var(--fn-muted); margin: 0; }
+.ld-two { display: grid; grid-template-columns: 1fr 1fr; gap: var(--fn-space-6); }
+.ld-label-text { display: flex; flex-direction: column; gap: var(--fn-space-1); font-size: var(--fn-size-sm); color: var(--fn-muted); }
+.ld-label-text .fn-field { color: var(--fn-text); }
+.ld-error { color: var(--fn-danger); margin: 0; }
+.ld-hint { color: var(--fn-muted); margin: 0; }
+.ld-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--fn-space-1); }
+.ld-group-item { width: 100%; border: 0; background: transparent; font: inherit; text-align: left; cursor: pointer; }
+.ld-group-item:hover { background: var(--fn-selected); }
+.ld-small { min-height: 36px; padding: .25rem .75rem; font-size: var(--fn-size-sm); }
+.ld-notice { display: flex; gap: var(--fn-space-4); align-items: center; justify-content: space-between; margin: var(--fn-space-3) auto 0; max-width: var(--fn-content-width); padding: var(--fn-space-3) var(--fn-space-4); background: var(--fn-subtle); border: 1px solid var(--fn-warning); border-radius: var(--fn-radius-md); box-sizing: border-box; }
+.ld-code { display: block; padding: var(--fn-space-4); background: var(--fn-subtle); border: 1px solid var(--fn-border); border-radius: var(--fn-radius-md); word-break: break-all; user-select: all; font-size: var(--fn-size-lg); }
+.ld-waiting { color: var(--fn-muted); margin: 0; }
+
+.ld-grouphead { display: flex; flex-wrap: wrap; align-items: center; gap: var(--fn-space-4); }
+.ld-group-title { font-size: var(--fn-size-2xl); flex: 1 1 12rem; }
+.ld-grid { display: grid; grid-template-columns: minmax(16rem, 22rem) minmax(0, 1fr); grid-template-areas: "side main" "side2 main"; gap: var(--fn-space-6); align-items: start; }
+.ld-side { grid-area: side; }
+.ld-main { grid-area: main; }
+.ld-side2 { grid-area: side2; }
+
+.ld-proposal { flex-direction: column; align-items: stretch; gap: var(--fn-space-1); width: 100%; border: 0; background: transparent; font: inherit; text-align: left; cursor: pointer; height: auto; }
+.ld-proposal:hover { background: var(--fn-selected); }
+.ld-proposal-title { font-weight: 600; }
+.ld-proposal-nums { font-size: var(--fn-size-sm); }
+.ld-proposal-heading { font-size: var(--fn-size-xl); }
+.ld-byline { margin: 0; font-size: var(--fn-size-sm); }
+.ld-desc { white-space: pre-wrap; margin: 0; }
+.ld-result { font-size: var(--fn-size-lg); font-weight: 600; margin: 0; font-variant-numeric: tabular-nums; }
+.ld-bar { display: flex; height: 8px; border-radius: 4px; overflow: hidden; background: var(--fn-subtle); border: 1px solid var(--fn-border); }
+.ld-bar-yes { background: var(--ld-yes); }
+.ld-bar-no { background: var(--ld-no); }
+.ld-bar-un { background: repeating-linear-gradient(135deg, transparent 0 3px, var(--fn-border) 3px 5px); }
+.ld-votes { display: flex; flex-wrap: wrap; gap: var(--fn-space-2); }
+.ld-votes .fn-button[aria-pressed="true"].ld-vote-yes { background: var(--ld-yes); color: var(--fn-canvas); border-color: var(--ld-yes); }
+.ld-votes .fn-button[aria-pressed="true"].ld-vote-no { background: var(--ld-no); color: var(--fn-canvas); border-color: var(--ld-no); }
+
+.ld-members li { display: flex; flex-direction: column; padding: var(--fn-space-1) 0; border-bottom: 1px solid var(--fn-border); }
+.ld-member-name { font-weight: 600; }
+.ld-member-sub { font-size: var(--fn-size-sm); }
+
+/* The delegation picture. Pencil-like strokes, no glow, no shadow, no gradient. */
+.ld-picture-head { display: flex; justify-content: space-between; align-items: center; gap: var(--fn-space-3); flex-wrap: wrap; }
+.ld-picture { width: 100%; height: auto; max-height: 75vh; display: block; overflow: visible; }
+.ld-back { align-self: flex-start; }
+.ld-ring { fill: none; stroke: var(--fn-border); stroke-width: 1.25; }
+.ld-picture text { font-family: var(--fn-font-sans); fill: var(--fn-text); font-size: 13px; }
+.ld-picture .ld-sub { fill: var(--fn-muted); font-size: 12px; }
+.ld-picture .ld-weight { font-size: 13px; font-weight: 600; }
+.ld-picture g:focus-visible { outline: none; }
+.ld-picture g:focus-visible .ld-node-circle { stroke-width: 3.5; }
+
+.ld-node-circle { stroke-width: 1.5; fill: var(--fn-surface); stroke: var(--fn-node);
+  transition: fill 150ms, stroke 150ms, r 150ms; }
+.ld-node--me .ld-node-circle { stroke-width: 3; }
+.ld-node--direct-yes .ld-node-circle { fill: var(--ld-yes); stroke: var(--ld-yes); }
+.ld-node--direct-no .ld-node-circle { fill: var(--ld-no); stroke: var(--ld-no); }
+.ld-node--direct-yes .ld-weight, .ld-node--direct-no .ld-weight { fill: var(--fn-canvas); }
+.ld-node--counted-yes .ld-node-circle { stroke: var(--ld-yes); fill: color-mix(in srgb, var(--ld-yes) 30%, var(--fn-surface)); }
+.ld-node--counted-no .ld-node-circle { stroke: var(--ld-no); fill: color-mix(in srgb, var(--ld-no) 30%, var(--fn-surface)); }
+.ld-node--not-counted .ld-node-circle { fill: none; stroke: var(--ld-grey); stroke-dasharray: 2 3; }
+
+.ld-arrow-line { stroke-width: 1.5; stroke: var(--fn-route); transition: stroke 150ms, opacity 150ms; }
+.ld-arrow-head { fill: var(--fn-route); stroke: none; transition: fill 150ms, opacity 150ms; }
+.ld-arrow--yes .ld-arrow-line { stroke: var(--ld-yes); stroke-width: 2; }
+.ld-arrow--yes .ld-arrow-head { fill: var(--ld-yes); }
+.ld-arrow--no .ld-arrow-line { stroke: var(--ld-no); stroke-width: 2; }
+.ld-arrow--no .ld-arrow-head { fill: var(--ld-no); }
+.ld-arrow--overridden .ld-arrow-line { stroke: var(--ld-grey); stroke-dasharray: 6 4; opacity: .5; }
+.ld-arrow--overridden .ld-arrow-head { fill: var(--ld-grey); opacity: .5; }
+.ld-arrow--cycle .ld-arrow-line { stroke: var(--ld-grey); }
+.ld-arrow--cycle .ld-arrow-head { fill: var(--ld-grey); }
+.ld-arrow--unresolved .ld-arrow-line { stroke: var(--ld-grey); stroke-dasharray: 1.5 4; stroke-linecap: round; }
+.ld-arrow--unresolved .ld-arrow-head { fill: var(--ld-grey); }
+.ld-arrow:focus-visible .ld-arrow-line { stroke-width: 3; }
+
+.ld-caption { min-height: 2.8em; margin: 0; color: var(--fn-muted); font-size: var(--fn-size-sm); }
+.ld-legend { margin: 0; padding-left: 1.1rem; color: var(--fn-muted); font-size: var(--fn-size-sm); display: flex; flex-direction: column; gap: var(--fn-space-1); }
+
+@media (max-width: 52rem) {
+  /* The picture scales with its viewBox, so labels are enlarged to stay readable at phone width. */
+  .ld-picture text { font-size: 19px; }
+  .ld-picture .ld-sub { font-size: 16px; }
+  .ld-picture .ld-weight { font-size: 19px; }
+  .ld-page { padding: var(--fn-space-4); }
+  .ld-two { grid-template-columns: 1fr; }
+  .ld-grid { grid-template-columns: minmax(0, 1fr); grid-template-areas: "side" "main" "side2"; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ld-node-circle, .ld-arrow-line, .ld-arrow-head { transition: none; }
+}

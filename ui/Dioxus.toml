@@ -1,0 +1,19 @@
+[application]
+name = "ld-ui"
+default_platform = "web"
+out_dir = "dist"
+asset_dir = "assets"
+
+[web.app]
+# scripts/publish-ui-local.sh uncomments and fills in base_path while building
+# (the app is served under /v1/contract/web/<id>/), then restores this line.
+#base_path = "v1/contract/web/<id>"
+title = "Liquid democracy"
+
+[web.resource]
+style = []
+script = []
+
+[web.resource.dev]
+style = []
+script = []

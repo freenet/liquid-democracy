@@ -1,6 +1,5 @@
 [workspace]
-members = ["common", "cli", "contracts/group", "delegates/identity-api", "delegates/identity"]
-# The UI is a separate workspace member added once it exists (built with dx).
+members = ["common", "cli", "contracts/group", "delegates/identity-api", "delegates/identity", "ui"]
 resolver = "2"
 
 [workspace.package]
@@ -23,3 +22,7 @@ lto = true
 codegen-units = 1
 panic = "abort"
 strip = true
+
+# ed25519 is very slow unoptimized; the merge-law fuzzer signs hundreds of records per case.
+[profile.dev.package."*"]
+opt-level = 3

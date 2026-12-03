@@ -1,0 +1,22 @@
+/* Vendored from freenet/design-language at commit 3c79f3fb036e477ac494c607e38087289c6fd20d (styles/components.css). Do not edit here; re-vendor to update. */
+/* Framework-independent, opt-in component classes. */
+.fn-app { background:var(--fn-canvas); color:var(--fn-text); font-family:var(--fn-font-sans); font-size:var(--fn-size-base); line-height:var(--fn-leading); }
+.fn-app *, .fn-app *::before, .fn-app *::after { box-sizing:border-box; }
+.fn-app h1,.fn-app h2,.fn-app h3 { line-height:var(--fn-leading-heading); letter-spacing:-.025em; font-weight:600; }
+.fn-display { font-size:var(--fn-size-display); font-weight:400 !important; letter-spacing:-.04em !important; max-width:18ch; margin:0; }
+.fn-muted { color:var(--fn-muted); }
+.fn-mono { font-family:var(--fn-font-mono); font-variant-numeric:tabular-nums; }
+.fn-app a:not(.fn-button) { color:var(--fn-accent); text-underline-offset:.2em; }
+.fn-button { display:inline-flex; align-items:center; justify-content:center; gap:.5rem; min-height:44px; padding:.625rem 1rem; border:1px solid transparent; border-radius:var(--fn-radius-md); background:var(--fn-accent); color:var(--fn-on-accent); text-decoration:none; font:inherit; font-weight:600; cursor:pointer; transition:background-color var(--fn-duration-fast),border-color var(--fn-duration-fast); }
+.fn-button:hover { background:var(--fn-accent-hover); }
+.fn-button--secondary { background:transparent; border-color:var(--fn-control-border); color:var(--fn-text); }
+.fn-button--secondary:hover { background:var(--fn-selected); }
+.fn-button:disabled { opacity:.5; cursor:not-allowed; }
+.fn-card { background:var(--fn-surface); border:1px solid var(--fn-border); border-radius:var(--fn-radius-lg); padding:var(--fn-space-6); }
+.fn-field { display:block; width:100%; background:var(--fn-surface); color:var(--fn-text); border:1px solid var(--fn-control-border); border-radius:var(--fn-radius-md); padding:.625rem .75rem; min-height:44px; font:inherit; }
+.fn-field::placeholder { color:var(--fn-muted); }
+.fn-app :focus-visible { outline:2px solid var(--fn-focus); outline-offset:3px; }
+.fn-nav-item { display:flex; align-items:center; gap:.5rem; border-radius:var(--fn-radius-sm); padding:.5rem .75rem; color:var(--fn-text); min-height:44px; }
+.fn-nav-item[aria-current="page"], .fn-nav-item[aria-selected="true"] { background:var(--fn-selected); font-weight:600; }
+.fn-icon { width:1.25rem; height:1.25rem; flex:none; stroke:currentColor; fill:none; stroke-width:1.6; stroke-linecap:round; stroke-linejoin:round; }
+@media (prefers-reduced-motion:reduce) { .fn-app *, .fn-app *::before, .fn-app *::after { animation-duration:.01ms !important; transition-duration:.01ms !important; scroll-behavior:auto !important; } }

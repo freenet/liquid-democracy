@@ -353,7 +353,7 @@ impl GroupState {
     /// by the peer, so its summary names them, or missing, so they are sent
     /// too. An up-to-date peer gets an empty delta (zero bytes).
     pub fn delta_for(&self, summary: &[u8]) -> Result<GroupDelta> {
-        if summary.len() % 16 != 0 {
+        if !summary.len().is_multiple_of(16) {
             return Err("summary length is not a multiple of 16".into());
         }
         let have: BTreeSet<[u8; 16]> = summary
