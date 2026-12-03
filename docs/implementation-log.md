@@ -1,0 +1,142 @@
+# Implementation log
+
+How this proof of concept was built, in order, with the decisions and the reasons
+for them. It was written by an AI coding agent (Claude) working from Ian Clarke's
+specification, with other agents doing parts of the work and reviewing it.
+Times are US Central, starting 2026-12-02.
+
+## 22:17 Reading before writing
+
+The first step was reading, not coding: Freenet's dApp-building guide (how
+contracts, delegates and web apps fit together, and the rules a contract's merge
+must obey), and the Freenet design language and mood board for the look.
+
+Three facts from that reading shaped everything after:
+
+- **A contract's merge must be order-independent.** Every peer holding a group
+  merges updates in whatever order they arrive, and the network checks that the
+  merge is idempotent, commutative and associative over every state a contract
+  accepts, including states an attacker assembles from old signed records.
+- **A contract must not read a clock.** Two peers with different clocks would
+  reach different results. So "latest vote wins" cannot mean "latest by
+  timestamp" in the contract.
+- **A web app published on Freenet has no browser storage.** It runs in a
+  sandboxed frame, so private keys cannot live in the page. They live in a
+  *delegate*, a small program on the user's own node that holds secrets and
+  signs on request.
+
+## 22:20 The design note
+
+Before any code, a one-page design was written and sent to the coordinating agent
+for review. The main decisions:
+
+- **One contract per group.** Its parameters are the creator's public key plus a
+  random number, so the group's link stays the same even if the contract code
+  changes later.
+- **The state holds only signed records, never totals.** Group name and member
+  admissions are signed by the creator; proposals, delegations and votes are
+  signed by the member they belong to. Results are computed by each reader from
+  the records. Nothing a relaying peer could alter is trusted.
+- **Each member's newest record wins, by a counter inside their own signature.**
+  A vote or delegation carries a sequence number the member signs. The contract
+  keeps the highest one; an equal number is broken by the signature bytes, so
+  every peer picks the same record whatever order they arrive in. An old vote
+  replayed later loses. The client picks the number as the larger of "one more
+  than the last I saw" and the current time, so even a client with stale data
+  moves forward, but the contract itself never reads a clock.
+- **Withdrawing a vote is a new vote saying "none"**, with a higher number, so
+  it cannot be undone by replaying the earlier vote.
+- **Joining is two steps.** A newcomer's own node generates their key and they
+  send the creator only the public half (a "join code"). The creator never holds
+  anyone's private key, so the creator cannot vote as anyone else. River's
+  one-step invite, where the inviter generates the key, was considered and
+  rejected for that reason.
+- **Vote resolution is a pure function of the records**, written once in a
+  shared Rust crate and used by the contract tests, the command-line tool and the
+  web app, so all three count votes with the same code.
+
+## 22:25 The shared crate and the contract
+
+The core was written first, by hand: record formats and the exact bytes each
+signature covers (each record type gets its own tag, and every signature includes
+the group's parameters, so a signature for one group or record type cannot be
+reused for another); the merge ("take every record either side has, then keep one
+per key by a fixed rule"); a check that a state is exactly what the merge would
+produce; and a compact summary so two peers can tell what the other is missing
+(16 bytes per record) and send only that.
+
+One limit needed care: each member may have at most 32 proposals. The rule keeps
+each member's 32 earliest, ranked only against that member's own proposals, so
+nobody can push out anyone else's. Votes on a proposal that is dropped are
+dropped with it. This is the kind of rule that commonly breaks order-independence,
+so it was singled out for review and testing.
+
+## 22:30 Work split across agents
+
+With the core in place, three pieces were handed to separate agents, running in
+parallel:
+
+- **A test suite** for every case in the specification (ordinary voting, one-step
+  and many-step delegation, overriding by voting directly, withdrawing, revoking
+  and reassigning, uncast votes, cycles, a cycle broken by a direct vote,
+  tampering with every signed field, replay, convergence) plus a fuzzer that
+  builds thousands of random valid states and checks the merge laws on exact
+  bytes.
+- **The identity delegate**, which holds each user's key per group and signs.
+  It answers only this web app, and only signs this app's record formats.
+- **The command-line tool `ldctl`**, plus a script that runs the video scenario
+  and another that tests synchronization between separate nodes.
+
+A small local Freenet network script was also written: one gateway and four
+peers on this machine, isolated from the public network (no auto-update, no
+telemetry, connected only to each other).
+
+## 23:00 Early review
+
+Because the contract and its signatures are the security-critical part, they were
+reviewed before the user interface was built, by reviewers that had not written
+the code: one focused on authorization and the delegate's signing rules, one on
+the merge laws, and an independent model (OpenAI's Codex) as a second opinion.
+
+Findings and what changed:
+
+- (The merge-law review was still running when this was written; its results go in the next entry.)
+- **Codex** found that a vote sent as an update carried the voter's admission
+  record and the proposal, but not the proposal *author's* admission. A peer that
+  had not yet heard of that author would have dropped the vote. Fixed: the update
+  now carries every record the vote depends on.
+- **The authorization review** found no way to forge or replay a vote, but
+  showed the delegate would sign any record of this app for the group, including
+  one naming someone else as the voter. Fixed: the delegate now signs only
+  records that name its own key, and only signs member admissions for the
+  group's creator.
+- It also found that a join code could carry an existing member's key under a
+  new name, which could rename that member. Fixed: admitting a key that is
+  already a member is refused, and join codes now carry a checksum so a typo is
+  rejected instead of admitting a key nobody holds.
+- Names and titles now reject blank text and invisible control characters
+  (including ones that can make one name look like another).
+- It also asked how the creator's key could exist before the group, since the
+  group's parameters contain that key. The delegate gained a "start a group"
+  request that makes the key and the parameters together.
+
+## 23:15 It works end to end
+
+On the local network, with each person on their own node:
+
+> Alice delegates to Bob. Bob delegates to Carol. Carol votes Yes. Dave votes No.
+> Result: 3 Yes, 1 No. Alice votes No herself. Result: 2 Yes, 2 No.
+
+The script checks those numbers by reading the group from a node other than the
+one that made the change. A second script has members act at the same time on
+four different nodes (proposals, a delegation cycle, a vote changed twice in
+quick succession, a withdrawal); all five nodes ended with byte-identical state.
+
+The test suite (48 tests) passed, the fuzzer exercised the 32-proposal limit
+67 times in 200 random cases, and Freenet's own merge checker (`fdev
+verify-merge`) ran 32 cases on generated states: all held, none inconclusive.
+
+## Next
+
+The web interface and the delegation picture, then a full review of the whole
+app.
