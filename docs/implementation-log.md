@@ -100,7 +100,6 @@ the merge laws, and an independent model (OpenAI's Codex) as a second opinion.
 
 Findings and what changed:
 
-- (The merge-law review was still running when this was written; its results go in the next entry.)
 - **Codex** found that a vote sent as an update carried the voter's admission
   record and the proposal, but not the proposal *author's* admission. A peer that
   had not yet heard of that author would have dropped the vote. Fixed: the update
@@ -135,6 +134,30 @@ quick succession, a withdrawal); all five nodes ended with byte-identical state.
 The test suite (48 tests) passed, the fuzzer exercised the 32-proposal limit
 67 times in 200 random cases, and Freenet's own merge checker (`fdev
 verify-merge`) ran 32 cases on generated states: all held, none inconclusive.
+
+## 23:45 The merge-law review
+
+The third reviewer's job was to break order-independence. It wrote its own fuzzer
+with the proposal limit lowered from 32 to 3, so the limit was hit in almost every
+case, and fed it states an attacker could assemble from real signed records,
+including second valid signatures on the same message. Every law held on exact
+bytes across 4,000 cases.
+
+The reviewer also checked that its fuzzer could fail: it moved votes ahead of
+proposals in the update code, and the fuzzer caught that on every seed. Its first
+version had not caught it, because it built its test states with the same update
+code it was testing, so a broken update also produced broken test states. It
+fixed the generator before trusting the result.
+
+One finding was fixed: a peer re-checked the signature of every record in an
+incoming update, even records it already held, so an update stuffed with copies
+cost one signature check per copy. Records already held or repeated are now
+passed over before any signature check.
+
+The rest are known limits, written up in the README rather than changed: a member
+whose key is stolen can have their vote frozen by the thief; if a rename feature
+were ever added it would need the same "newest wins" counter as votes; and each
+member can add up to 32 proposals, so state grows with the number of members.
 
 ## Next
 
