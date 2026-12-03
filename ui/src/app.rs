@@ -605,7 +605,7 @@ fn Waiting(params: GroupParams, me: Vk, state: GroupState, back: Element) -> Ele
     let mut confirmed = use_signal(|| None::<String>);
     let typed_ok = valid_line(&name_in(), MAX_MEMBER_NAME);
     let name = stored.or(confirmed());
-    let code = name.map(|n| JoinCode { member: me, name: n }.encode());
+    let code = name.map(|n| JoinCode::for_group(&params, me, &n).encode());
     rsx! {
         div { class: "ld-stack",
             {back}

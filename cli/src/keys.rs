@@ -36,7 +36,7 @@ impl KeyFile {
     }
 
     pub fn join_code(&self) -> String {
-        JoinCode { member: self.vk(), name: self.name.clone() }.encode()
+        JoinCode::any_group(self.vk(), &self.name).encode()
     }
 
     pub fn to_json(&self) -> String {

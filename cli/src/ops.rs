@@ -14,9 +14,10 @@ use ld_common::{
 pub enum Confirm {
     Member(Vk),
     Proposal(ProposalId),
-    /// The delegation record for this member has at least this seq.
-    Delegation(Vk, u64),
-    Vote(Vk, ProposalId, u64),
+    /// This exact record is the one the group holds. A record that lost the
+    /// merge (say to a newer one signed on another machine) does not count.
+    Delegation(Box<Delegation>),
+    Vote(Box<Vote>),
 }
 
 impl Confirm {
@@ -24,8 +25,8 @@ impl Confirm {
         match self {
             Confirm::Member(vk) => s.members.contains_key(vk),
             Confirm::Proposal(id) => s.proposals.contains_key(id),
-            Confirm::Delegation(vk, seq) => s.delegation_seq(vk).is_some_and(|h| h >= *seq),
-            Confirm::Vote(vk, id, seq) => s.vote_seq(vk, id).is_some_and(|h| h >= *seq),
+            Confirm::Delegation(d) => s.delegations.get(&d.delegator) == Some(d.as_ref()),
+            Confirm::Vote(v) => s.votes.get(&(v.voter, v.proposal)) == Some(v.as_ref()),
         }
     }
 }
@@ -56,6 +57,9 @@ pub fn admit(params: &GroupParams, state: &GroupState, owner: &KeyFile, code: &s
         return Err("only the group owner can admit members, and this key is not the owner's".into());
     }
     let jc = JoinCode::decode(code)?;
+    if !jc.fits(params) {
+        return Err(format!("this join code was made for a different group; ask {} for the code shown when joining this one", jc.name));
+    }
     // Refuse any key that already has a certificate: a second cert for the same
     // key with another name would let whoever sent the code rename that member.
     if let Some(existing) = state.members.get(&jc.member) {
@@ -85,7 +89,7 @@ pub fn delegate(
         Some(t) => format!("{} now delegates to {}", key.name, state.members[&t].name),
         None => format!("{} no longer delegates", key.name),
     };
-    Ok(Write { delta: state.delta_with_delegation(d), confirm: Confirm::Delegation(me, seq), done })
+    Ok(Write { confirm: Confirm::Delegation(Box::new(d.clone())), delta: state.delta_with_delegation(d), done })
 }
 
 pub fn propose(
@@ -139,8 +143,8 @@ pub fn vote(
         VoteArg::Withdraw => "withdrew the vote on",
     };
     Ok(Write {
+        confirm: Confirm::Vote(Box::new(v.clone())),
         delta: state.delta_with_vote(v),
-        confirm: Confirm::Vote(me, id, seq),
         done: format!("{} {what} '{}'", key.name, state.proposals[&id].title),
     })
 }
@@ -149,6 +153,7 @@ pub fn vote(
 mod tests {
     use super::*;
     use crate::lookup::testutil::*;
+    use crate::lookup::find_proposal;
     use ld_common::tally;
 
     fn kf(n: u8, name: &str) -> KeyFile {
@@ -225,5 +230,22 @@ mod tests {
         assert!(w.confirm.holds(&s3));
         assert_eq!(tally(&s3, &id).yes, 0);
         assert!(w.done.contains("withdrew"));
+    }
+
+    #[test]
+    fn a_vote_that_lost_the_merge_is_not_confirmed() {
+        let p = params();
+        let s = state(false);
+        let bob = kf(3, "Bob");
+        let id = find_proposal(&s, "Repair").unwrap();
+        // Bob votes Yes on another machine whose clock is far ahead.
+        let ahead = vote(&p, &s, &bob, "Repair", VoteArg::Yes, 1_000_000).unwrap();
+        let held = apply(&p, &s, &ahead);
+        // This machine has not seen it yet and votes No with a smaller counter.
+        let behind = vote(&p, &s, &bob, "Repair", VoteArg::No, 2_000).unwrap();
+        let mut merged = held.clone();
+        merged.apply_delta(&p, &behind.delta);
+        assert_eq!(tally(&merged, &id).yes, 1, "the newer Yes wins the merge");
+        assert!(!behind.confirm.holds(&merged), "the lost No must not be reported as cast");
     }
 }

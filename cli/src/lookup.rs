@@ -17,48 +17,43 @@ pub fn find_member(state: &GroupState, query: &str) -> Result<Vk, String> {
     if q.is_empty() {
         return Err("no member name given".into());
     }
-    let by_name: Vec<Vk> = state
-        .members
-        .iter()
-        .filter(|(_, c)| c.name.trim().to_lowercase() == q.to_lowercase())
-        .map(|(k, _)| *k)
-        .collect();
-    match by_name.len() {
-        1 => return Ok(by_name[0]),
-        n if n > 1 => {
-            return Err(format!(
-                "'{q}' is ambiguous, {n} members have that name: {}. Use a base58 key instead.",
-                describe_members(state, &by_name)
-            ))
-        }
-        _ => {}
-    }
     if let Ok(vk) = Vk::from_base58(q) {
         if state.members.contains_key(&vk) {
             return Ok(vk);
         }
         return Err(format!("{q} is a valid key but not a member of this group"));
     }
-    if q.len() >= 4 {
-        let by_prefix: Vec<Vk> =
-            state.members.keys().filter(|k| k.to_base58().starts_with(q)).copied().collect();
-        match by_prefix.len() {
-            1 => return Ok(by_prefix[0]),
-            n if n > 1 => {
-                return Err(format!(
-                    "'{q}' matches {n} member keys: {}",
-                    describe_members(state, &by_prefix)
-                ))
-            }
-            _ => {}
+    let by_name: Vec<Vk> = state
+        .members
+        .iter()
+        .filter(|(_, c)| c.name.trim().to_lowercase() == q.to_lowercase())
+        .map(|(k, _)| *k)
+        .collect();
+    let by_prefix: Vec<Vk> = if q.len() >= 4 {
+        state.members.keys().filter(|k| k.to_base58().starts_with(q)).copied().collect()
+    } else {
+        Vec::new()
+    };
+    // A member may be named after someone else's key prefix: never guess between them.
+    let mut both: Vec<Vk> = by_name.iter().chain(&by_prefix).copied().collect();
+    both.sort();
+    both.dedup();
+    match both.len() {
+        1 => return Ok(both[0]),
+        n if n > 1 => {
+            return Err(format!(
+                "'{q}' is ambiguous, it matches {n} members: {}. Use the full base58 key.",
+                describe_members(state, &both)
+            ))
         }
+        _ => {}
     }
     let all: Vec<Vk> = state.members.keys().copied().collect();
     Err(format!("no member '{q}'. Members: {}", describe_members(state, &all)))
 }
 
-/// Find a proposal by full base58 id, else by case-insensitive title prefix,
-/// else by a unique id prefix of at least 6 characters.
+/// Find a proposal by full base58 id, else by case-insensitive title prefix or
+/// id prefix (at least 6 characters); refused if those match different proposals.
 pub fn find_proposal(state: &GroupState, query: &str) -> Result<ProposalId, String> {
     let q = query.trim();
     if q.is_empty() {
@@ -82,21 +77,21 @@ pub fn find_proposal(state: &GroupState, query: &str) -> Result<ProposalId, Stri
         .filter(|(_, p)| p.title.to_lowercase().starts_with(&lower))
         .map(|(i, _)| *i)
         .collect();
-    match by_title.len() {
-        1 => return Ok(by_title[0]),
+    let by_id: Vec<ProposalId> = if q.len() >= 6 {
+        state.proposals.keys().filter(|i| i.to_base58().starts_with(q)).copied().collect()
+    } else {
+        Vec::new()
+    };
+    // A title may imitate another proposal's id prefix: never guess between them.
+    let mut both: Vec<ProposalId> = by_title.iter().chain(&by_id).copied().collect();
+    both.sort();
+    both.dedup();
+    match both.len() {
+        1 => return Ok(both[0]),
         n if n > 1 => {
-            return Err(format!("'{q}' matches {n} proposals: {}. Use the proposal id.", describe(&by_title)))
+            return Err(format!("'{q}' matches {n} proposals: {}. Use the full proposal id.", describe(&both)))
         }
         _ => {}
-    }
-    if q.len() >= 6 {
-        let by_id: Vec<ProposalId> =
-            state.proposals.keys().filter(|i| i.to_base58().starts_with(q)).copied().collect();
-        match by_id.len() {
-            1 => return Ok(by_id[0]),
-            n if n > 1 => return Err(format!("'{q}' matches {n} proposal ids: {}", describe(&by_id))),
-            _ => {}
-        }
     }
     let all: Vec<ProposalId> = state.proposals.keys().copied().collect();
     if all.is_empty() {
@@ -212,6 +207,25 @@ mod tests {
         let s = state(false);
         assert!(find_proposal(&s, "Plant").unwrap_err().contains("matches 2"));
         assert!(find_proposal(&s, "Nothing").unwrap_err().contains("no proposal"));
+    }
+
+    #[test]
+    fn a_title_or_name_imitating_an_id_prefix_is_refused() {
+        let p = params();
+        let mut s = state(false);
+        let target = find_proposal(&s, "Repair").unwrap();
+        let prefix = target.to_base58()[..8].to_string();
+        let fake = ld_common::Proposal::create(&p, &sk(3), 5000, &prefix, "");
+        s.proposals.insert(fake.id(&p), fake);
+        assert!(find_proposal(&s, &prefix).unwrap_err().contains("matches 2"));
+        assert_eq!(find_proposal(&s, &target.to_base58()).unwrap(), target);
+
+        let bob = Vk::from_signing_key(&sk(3));
+        let bob_prefix = bob.to_base58()[..6].to_string();
+        let c = ld_common::MemberCert::create(&p, &sk(1), Vk::from_signing_key(&sk(5)), &bob_prefix);
+        s.members.insert(c.member, c);
+        assert!(find_member(&s, &bob_prefix).unwrap_err().contains("ambiguous"));
+        assert_eq!(find_member(&s, &bob.to_base58()).unwrap(), bob);
     }
 
     #[test]
